@@ -1,68 +1,49 @@
-import { Schema, Types, type Query } from 'mongoose';
-import { TenantContextError, requireTenantId } from '../db/tenant-context.js';
+import {
+  Schema,
+  Types,
+  type Aggregate,
+  type HydratedDocument,
+  type Query,
+  type UpdateQuery,
+} from 'mongoose';
+import { getTenantContext } from '../db/tenant-context';
+import { TenantContextError } from '../errors/app-error';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const QUERY_HOOKS = [
+  'find',
+  'findOne',
+  'findOneAndUpdate',
+  'findOneAndDelete',
+  'findOneAndReplace',
+  'updateOne',
+  'updateMany',
+  'deleteOne',
+  'deleteMany',
+  'countDocuments',
+  'distinct',
+] as const;
 
-function assertMatchesTenantId(value: unknown, tenantId: Types.ObjectId, context: string): void {
-  if (value === undefined) {
+function enforceTenantOnUpdatePayload(
+  update: UpdateQuery<unknown> | null | undefined,
+  tenantObjectId: Types.ObjectId,
+): void {
+  if (!update || typeof update !== 'object' || Array.isArray(update)) {
     return;
   }
-  const normalized =
-    value instanceof Types.ObjectId
-      ? value.toHexString()
-      : typeof value === 'string'
-        ? value
-        : undefined;
 
-  if (!normalized || normalized !== tenantId.toHexString()) {
-    throw new TenantContextError(`Cross-tenant ${context} is forbidden`);
-  }
-}
-
-function assertUpdateHasNoCrossTenantCompanyId(
-  update: unknown,
-  tenantId: Types.ObjectId,
-): void {
-  if (!isRecord(update)) {
-    return;
+  const record = update as Record<string, unknown>;
+  if ('companyId' in record && record.companyId) {
+    if (String(record.companyId) !== tenantObjectId.toString()) {
+      throw new TenantContextError('Cannot reassign companyId across tenants');
+    }
   }
 
-  assertMatchesTenantId(update.companyId, tenantId, 'update');
-
-  if (isRecord(update.$set)) {
-    assertMatchesTenantId(update.$set.companyId, tenantId, '$set');
+  const $set = record.$set as Record<string, unknown> | undefined;
+  if ($set && typeof $set === 'object' && 'companyId' in $set && $set.companyId) {
+    if (String($set.companyId) !== tenantObjectId.toString()) {
+      throw new TenantContextError('Cannot reassign companyId across tenants');
+    }
   }
-  if (isRecord(update.$setOnInsert)) {
-    assertMatchesTenantId(update.$setOnInsert.companyId, tenantId, '$setOnInsert');
-  }
-}
-
-function applyTenantQueryFilter(this: Query<unknown, unknown>): void {
-  const tenantId = requireTenantId();
-  const filter = this.getFilter();
-
-  if (isRecord(filter) && 'companyId' in filter) {
-    assertMatchesTenantId(filter.companyId, tenantId, 'query filter');
-  }
-
-  this.where({ companyId: tenantId });
-
-  const update = this.getUpdate();
-  if (update) {
-    assertUpdateHasNoCrossTenantUpdate(update, tenantId);
-  }
-}
-
-function assertUpdateHasNoCrossTenantUpdate(
-  update: unknown,
-  tenantId: Types.ObjectId,
-): void {
-  if (Array.isArray(update)) {
-    throw new TenantContextError('Aggregation pipeline updates are not permitted on tenant models');
-  }
-  assertUpdateHasNoCrossTenantCompanyId(update, tenantId);
 }
 
 export function tenantPlugin(schema: Schema): void {
@@ -73,66 +54,91 @@ export function tenantPlugin(schema: Schema): void {
         ref: 'Company',
         required: true,
         index: true,
-        immutable: true,
       },
     });
   }
 
-  // Document validation / save
-  schema.pre('validate', function () {
-    const tenantId = requireTenantId();
-    const existing = this.get('companyId') as unknown;
-    if (existing !== undefined && existing !== null) {
-      assertMatchesTenantId(existing, tenantId, 'document write');
+  schema.pre('validate', function onDocumentValidate(this: HydratedDocument<Record<string, unknown>>) {
+    const ctx = getTenantContext();
+    if (!ctx) {
+      throw new TenantContextError('Tenant context is required before saving or validating documents');
     }
-    this.set('companyId', tenantId);
+
+    if (ctx.mode === 'system') {
+      return;
+    }
+
+    const tenantObjectId = new Types.ObjectId(ctx.companyId);
+    if (!this.companyId) {
+      this.companyId = tenantObjectId;
+      return;
+    }
+
+    if (String(this.companyId) !== tenantObjectId.toString()) {
+      throw new TenantContextError('Document companyId does not match active tenant context');
+    }
   });
 
-  // Bulk insert
-  schema.pre('insertMany', function (next, docs) {
-    try {
-      const tenantId = requireTenantId();
-      if (Array.isArray(docs)) {
-        for (const doc of docs) {
-          if (!isRecord(doc)) {
-            continue;
-          }
-          if (doc.companyId !== undefined && doc.companyId !== null) {
-            assertMatchesTenantId(doc.companyId, tenantId, 'insertMany');
-          }
-          doc.companyId = tenantId;
-        }
+  schema.pre('insertMany', function onInsertMany(docs: unknown) {
+    const ctx = getTenantContext();
+    if (!ctx) {
+      throw new TenantContextError('Tenant context is required for insertMany');
+    }
+    if (ctx.mode === 'system') {
+      return;
+    }
+
+    const docList = Array.isArray(docs) ? docs : [docs];
+    const tenantObjectId = new Types.ObjectId(ctx.companyId);
+    for (const item of docList) {
+      if (!item || typeof item !== 'object') {
+        continue;
       }
-      next();
-    } catch (err) {
-      next(err instanceof Error ? err : new Error('Tenant validation failed on insertMany'));
+      const doc = item as Record<string, unknown>;
+      if (!doc.companyId) {
+        doc.companyId = tenantObjectId;
+      } else if (String(doc.companyId) !== tenantObjectId.toString()) {
+        throw new TenantContextError('Bulk insert contains document from another tenant');
+      }
     }
   });
 
-  // Query hooks
-  schema.pre('find', applyTenantQueryFilter);
-  schema.pre('findOne', applyTenantQueryFilter);
-  schema.pre('findOneAndUpdate', applyTenantQueryFilter);
-  schema.pre('findOneAndDelete', applyTenantQueryFilter);
-  schema.pre('findOneAndReplace', applyTenantQueryFilter);
-  schema.pre('updateOne', applyTenantQueryFilter);
-  schema.pre('updateMany', applyTenantQueryFilter);
-  schema.pre('deleteOne', applyTenantQueryFilter);
-  schema.pre('deleteMany', applyTenantQueryFilter);
-  schema.pre('replaceOne', applyTenantQueryFilter);
-  schema.pre('countDocuments', applyTenantQueryFilter);
-  schema.pre('distinct', applyTenantQueryFilter);
+  for (const hook of QUERY_HOOKS) {
+    schema.pre(hook, function onTenantQuery(this: Query<unknown, unknown>) {
+      const ctx = getTenantContext();
+      if (!ctx) {
+        throw new TenantContextError(`Tenant context is required for ${hook} query`);
+      }
 
-  // Block estimatedDocumentCount because MongoDB ignores query filters on it
-  schema.pre('estimatedDocumentCount', function () {
-    throw new TenantContextError(
-      'estimatedDocumentCount is disabled on tenant-scoped models; use countDocuments instead',
-    );
-  });
+      if (ctx.mode === 'system') {
+        return;
+      }
 
-  // Aggregate hook
-  schema.pre('aggregate', function () {
-    const tenantId = requireTenantId();
-    this.pipeline().unshift({ $match: { companyId: tenantId } });
+      const tenantObjectId = new Types.ObjectId(ctx.companyId);
+      const currentFilter = this.getFilter();
+      this.setQuery({
+        ...currentFilter,
+        companyId: tenantObjectId,
+      });
+
+      const update = this.getUpdate() as UpdateQuery<unknown> | null | undefined;
+      enforceTenantOnUpdatePayload(update, tenantObjectId);
+    });
+  }
+
+  schema.pre('aggregate', function onTenantAggregate(this: Aggregate<unknown[]>) {
+    const ctx = getTenantContext();
+    if (!ctx) {
+      throw new TenantContextError('Tenant context is required for aggregate query');
+    }
+
+    if (ctx.mode === 'system') {
+      return;
+    }
+
+    const tenantObjectId = new Types.ObjectId(ctx.companyId);
+    this.pipeline().unshift({
+      $match: { companyId: tenantObjectId },
+    });
   });
 }

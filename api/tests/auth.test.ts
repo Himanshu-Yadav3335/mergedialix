@@ -1,0 +1,599 @@
+import bcrypt from 'bcryptjs';
+import express from 'express';
+import jwt from 'jsonwebtoken';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import mongoose from 'mongoose';
+import request from 'supertest';
+import { createApp } from '../src/app';
+import { env } from '../src/config/env';
+import { connectDatabase, disconnectDatabase } from '../src/db/connect';
+import { runWithTenant, runWithoutTenant } from '../src/db/tenant-context';
+import { NotFoundError, TenantContextError } from '../src/errors/app-error';
+import { authenticate } from '../src/middleware/auth.middleware';
+import { tenantMiddleware } from '../src/middleware/tenant.middleware';
+import { CompanyModel } from '../src/models/company.model';
+import { OtpCodeModel } from '../src/models/otp-code.model';
+import { RefreshTokenModel } from '../src/models/refresh-token.model';
+import { UserModel } from '../src/models/user.model';
+import { AuthService, StubSmsSender, type SmsSender } from '../src/services/auth.service';
+import { asyncHandler } from '../src/utils/async-handler';
+import { maskPhone } from '../src/utils/logger';
+
+class CapturingSmsSender implements SmsSender {
+  public readonly sentMessages: Array<{ phoneE164: string; otp: string }> = [];
+
+  async sendOtp(phoneE164: string, otp: string): Promise<void> {
+    this.sentMessages.push({ phoneE164, otp });
+  }
+
+  clear(): void {
+    this.sentMessages.length = 0;
+  }
+}
+
+describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () => {
+  let replSet: MongoMemoryReplSet;
+  let smsSender: CapturingSmsSender;
+  let authService: AuthService;
+  let app: express.Express;
+
+  let companyAId: string;
+  let companyBId: string;
+  let userAId: string;
+  let userBId: string;
+
+  const userAPhone = '+919876543210';
+  const userAEmail = 'rep.a@companya.test';
+  const userAPassword = 'StrongPassword!123';
+
+  const userBPhone = '+919811112222';
+  const userBEmail = 'rep.b@companyb.test';
+  const userBPassword = 'OtherPassword!456';
+
+  beforeAll(async () => {
+    process.env.NODE_ENV = 'test';
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1 },
+    });
+    await connectDatabase(replSet.getUri());
+
+    await Promise.all([
+      CompanyModel.syncIndexes(),
+      UserModel.syncIndexes(),
+      RefreshTokenModel.syncIndexes(),
+      OtpCodeModel.syncIndexes(),
+    ]);
+
+    smsSender = new CapturingSmsSender();
+    authService = new AuthService(smsSender);
+
+    app = createApp({
+      authService,
+      mountExtraRoutes: (apiV1) => {
+        // Test-only protected endpoints exercising auth + tenantMiddleware + Mongoose tenantPlugin
+        apiV1.get(
+          '/_test/tenant-users',
+          authenticate,
+          tenantMiddleware,
+          asyncHandler(async (req, res) => {
+            const users = await UserModel.find({}).select('_id companyId name role phone email').lean();
+            res.status(200).json({
+              reqAuth: {
+                userId: req.userId,
+                companyId: req.companyId,
+                role: req.role,
+              },
+              users,
+            });
+          }),
+        );
+
+        apiV1.get(
+          '/_test/tenant-users/:id',
+          authenticate,
+          tenantMiddleware,
+          asyncHandler(async (req, res) => {
+            const user = await UserModel.findOne({ _id: req.params.id })
+              .select('_id companyId name role')
+              .lean();
+            if (!user) {
+              throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+            }
+            res.status(200).json({ user });
+          }),
+        );
+
+        apiV1.post(
+          '/_test/tenant-users-lookup',
+          authenticate,
+          tenantMiddleware,
+          asyncHandler(async (req, res) => {
+            // Even if a query tries to pass a foreign companyId, tenantPlugin overrides it
+            const requestedCompanyId = req.body?.companyId ?? req.query?.companyId;
+            const filter = requestedCompanyId ? { companyId: requestedCompanyId } : {};
+            const users = await UserModel.find(filter).select('_id companyId name').lean();
+            res.status(200).json({ users });
+          }),
+        );
+
+        // Route intentionally missing tenantMiddleware to prove DB query throws TenantContextError
+        apiV1.get(
+          '/_test/no-tenant-middleware',
+          authenticate,
+          asyncHandler(async (_req, res) => {
+            const users = await UserModel.find({}).lean();
+            res.status(200).json({ users });
+          }),
+        );
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await disconnectDatabase();
+    if (replSet) {
+      await replSet.stop();
+    }
+  });
+
+  beforeEach(async () => {
+    smsSender.clear();
+    await mongoose.connection.dropDatabase();
+    await Promise.all([
+      CompanyModel.syncIndexes(),
+      UserModel.syncIndexes(),
+      RefreshTokenModel.syncIndexes(),
+      OtpCodeModel.syncIndexes(),
+    ]);
+
+    const companyA = await CompanyModel.create({ name: 'Alpha Sales Corp', plan: 'growth' });
+    const companyB = await CompanyModel.create({ name: 'Beta Realty Ltd', plan: 'starter' });
+    companyAId = companyA._id.toString();
+    companyBId = companyB._id.toString();
+
+    const hashA = await bcrypt.hash(userAPassword, env.BCRYPT_ROUNDS);
+    const hashB = await bcrypt.hash(userBPassword, env.BCRYPT_ROUNDS);
+
+    const userA = await runWithTenant(companyAId, () =>
+      UserModel.create({
+        companyId: companyA._id,
+        name: 'Alice Rep',
+        phone: userAPhone,
+        email: userAEmail,
+        passwordHash: hashA,
+        role: 'rep',
+        isActive: true,
+      }),
+    );
+
+    const userB = await runWithTenant(companyBId, () =>
+      UserModel.create({
+        companyId: companyB._id,
+        name: 'Bob Manager',
+        phone: userBPhone,
+        email: userBEmail,
+        passwordHash: hashB,
+        role: 'manager',
+        isActive: true,
+      }),
+    );
+
+    userAId = userA._id.toString();
+    userBId = userB._id.toString();
+  });
+
+  describe('Indexes and Privacy Helpers', () => {
+    it('creates TTL index on refreshTokens.expiresAt and otpCodes.expiresAt', async () => {
+      const refreshIndexes = await RefreshTokenModel.collection.indexes();
+      const refreshTtl = refreshIndexes.find(
+        (idx) => idx.key && (idx.key as Record<string, unknown>).expiresAt === 1,
+      );
+      expect(refreshTtl).toBeDefined();
+      expect(refreshTtl?.expireAfterSeconds).toBe(0);
+
+      const otpIndexes = await OtpCodeModel.collection.indexes();
+      const otpTtl = otpIndexes.find(
+        (idx) => idx.key && (idx.key as Record<string, unknown>).expiresAt === 1,
+      );
+      expect(otpTtl).toBeDefined();
+      expect(otpTtl?.expireAfterSeconds).toBe(0);
+    });
+
+    it('masks phone numbers and stub SMS sender never logs OTP or full phone', async () => {
+      expect(maskPhone('+919876543210')).toBe('***3210');
+
+      const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+      const stub = new StubSmsSender();
+      await stub.sendOtp('+919876543210', '654321');
+      for (const call of infoSpy.mock.calls) {
+        const serialized = call.map(String).join(' ');
+        expect(serialized).not.toContain('654321');
+        expect(serialized).not.toContain('+919876543210');
+      }
+      infoSpy.mockRestore();
+    });
+  });
+
+  describe('POST /api/v1/auth/login', () => {
+    it('authenticates active user with email and password, issuing 15m JWT and 30d refresh token', async () => {
+      const res = await request(app).post('/api/v1/auth/login').send({
+        email: '  REP.A@CompanyA.test ',
+        password: userAPassword,
+        deviceId: 'android-pixel-8',
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.expiresInSeconds).toBe(900);
+      expect(typeof res.body.accessToken).toBe('string');
+      expect(typeof res.body.refreshToken).toBe('string');
+      expect(res.body.user).toEqual({
+        id: userAId,
+        companyId: companyAId,
+        name: 'Alice Rep',
+        phone: userAPhone,
+        email: userAEmail,
+        role: 'rep',
+      });
+      expect(res.body.user.passwordHash).toBeUndefined();
+
+      const decoded = jwt.verify(res.body.accessToken, env.JWT_ACCESS_SECRET) as jwt.JwtPayload;
+      expect(decoded.sub).toBe(userAId);
+      expect(decoded.companyId).toBe(companyAId);
+      expect(decoded.role).toBe('rep');
+      expect((decoded.exp ?? 0) - (decoded.iat ?? 0)).toBe(900);
+
+      const storedTokens = await runWithTenant(companyAId, () =>
+        RefreshTokenModel.find({ userId: userAId }).lean().exec(),
+      );
+      expect(storedTokens).toHaveLength(1);
+      expect(storedTokens[0].tokenHash).not.toBe(res.body.refreshToken);
+      expect(storedTokens[0].deviceId).toBe('android-pixel-8');
+      const diffDays =
+        (new Date(storedTokens[0].expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+      expect(diffDays).toBeGreaterThan(29);
+      expect(diffDays).toBeLessThanOrEqual(30.1);
+    });
+
+    it('rejects wrong password with structured { code, message, details } and no stack trace', async () => {
+      const res = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: 'WrongPassword!999',
+      });
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid email or password',
+        details: null,
+      });
+      expect(res.body.stack).toBeUndefined();
+    });
+
+    it('rejects unknown fields (such as companyId) via strict Zod validation', async () => {
+      const res = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+        companyId: companyBId,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('VALIDATION_ERROR');
+      expect(Array.isArray(res.body.details)).toBe(true);
+      expect(res.body.stack).toBeUndefined();
+    });
+
+    it('rejects inactive user login (AUTH-4)', async () => {
+      await runWithTenant(companyAId, () =>
+        UserModel.updateOne({ _id: userAId }, { $set: { isActive: false } }).exec(),
+      );
+
+      const res = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('ACCOUNT_DEACTIVATED');
+    });
+  });
+
+  describe('POST /api/v1/auth/otp/request & /otp/verify', () => {
+    it('normalizes phone to E.164, dispatches hashed OTP, and logs user in on verify', async () => {
+      const reqRes = await request(app).post('/api/v1/auth/otp/request').send({
+        phone: '98765 43210',
+      });
+
+      expect(reqRes.status).toBe(200);
+      expect(smsSender.sentMessages).toHaveLength(1);
+      expect(smsSender.sentMessages[0].phoneE164).toBe(userAPhone);
+      const otp = smsSender.sentMessages[0].otp;
+      expect(otp).toMatch(/^\d{6}$/);
+
+      const storedOtp = await runWithTenant(companyAId, () =>
+        OtpCodeModel.findOne({ phone: userAPhone }).lean().exec(),
+      );
+      expect(storedOtp).toBeDefined();
+      expect(storedOtp?.otpHash).not.toBe(otp);
+
+      const verifyRes = await request(app).post('/api/v1/auth/otp/verify').send({
+        phone: '+91 9876543210',
+        otp,
+        deviceId: 'android-sim-1',
+      });
+
+      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.body.user.id).toBe(userAId);
+      expect(verifyRes.body.user.companyId).toBe(companyAId);
+      expect(typeof verifyRes.body.accessToken).toBe('string');
+      expect(typeof verifyRes.body.refreshToken).toBe('string');
+
+      // Reusing the same OTP must fail
+      const replayRes = await request(app).post('/api/v1/auth/otp/verify').send({
+        phone: userAPhone,
+        otp,
+      });
+      expect(replayRes.status).toBe(401);
+      expect(replayRes.body.code).toBe('INVALID_OTP');
+    });
+
+    it('rejects unknown fields on OTP request and verify', async () => {
+      const res1 = await request(app).post('/api/v1/auth/otp/request').send({
+        phone: userAPhone,
+        companyId: companyAId,
+      });
+      expect(res1.status).toBe(400);
+      expect(res1.body.code).toBe('VALIDATION_ERROR');
+
+      const res2 = await request(app).post('/api/v1/auth/otp/verify').send({
+        phone: userAPhone,
+        otp: '123456',
+        role: 'admin',
+      });
+      expect(res2.status).toBe(400);
+      expect(res2.body.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('locks out OTP after max wrong attempts', async () => {
+      await request(app).post('/api/v1/auth/otp/request').send({ phone: userAPhone });
+      const actualOtp = smsSender.sentMessages[0].otp;
+      const wrongOtp = actualOtp === '000000' ? '111111' : '000000';
+
+      for (let i = 0; i < env.OTP_MAX_ATTEMPTS; i += 1) {
+        const wrongRes = await request(app).post('/api/v1/auth/otp/verify').send({
+          phone: userAPhone,
+          otp: wrongOtp,
+        });
+        expect(wrongRes.status).toBe(401);
+      }
+
+      // Now even the real OTP is invalidated because attempts reached max
+      const afterMaxRes = await request(app).post('/api/v1/auth/otp/verify').send({
+        phone: userAPhone,
+        otp: actualOtp,
+      });
+      expect(afterMaxRes.status).toBe(401);
+    });
+
+    it('prevents deactivated user from requesting or verifying OTP (AUTH-4)', async () => {
+      // Request OTP while active
+      await request(app).post('/api/v1/auth/otp/request').send({ phone: userAPhone });
+      expect(smsSender.sentMessages).toHaveLength(1);
+      const otp = smsSender.sentMessages[0].otp;
+
+      // Deactivate user before verification
+      await runWithTenant(companyAId, () =>
+        UserModel.updateOne({ _id: userAId }, { $set: { isActive: false } }).exec(),
+      );
+
+      const verifyRes = await request(app).post('/api/v1/auth/otp/verify').send({
+        phone: userAPhone,
+        otp,
+      });
+      expect(verifyRes.status).toBe(403);
+      expect(verifyRes.body.code).toBe('ACCOUNT_DEACTIVATED');
+
+      // New OTP request while deactivated does not dispatch SMS
+      smsSender.clear();
+      const reqRes = await request(app).post('/api/v1/auth/otp/request').send({
+        phone: userAPhone,
+      });
+      expect(reqRes.status).toBe(200);
+      expect(smsSender.sentMessages).toHaveLength(0);
+    });
+  });
+
+  describe('POST /api/v1/auth/refresh & /logout', () => {
+    it('rotates refresh tokens and revokes token family on reuse', async () => {
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+      const initialRefreshToken = loginRes.body.refreshToken as string;
+
+      const refreshRes = await request(app).post('/api/v1/auth/refresh').send({
+        refreshToken: initialRefreshToken,
+      });
+      expect(refreshRes.status).toBe(200);
+      const rotatedRefreshToken = refreshRes.body.refreshToken as string;
+      expect(rotatedRefreshToken).not.toBe(initialRefreshToken);
+
+      // Reusing old refresh token triggers reuse detection and revokes family
+      const reuseRes = await request(app).post('/api/v1/auth/refresh').send({
+        refreshToken: initialRefreshToken,
+      });
+      expect(reuseRes.status).toBe(401);
+      expect(reuseRes.body.code).toBe('REFRESH_TOKEN_REUSED');
+
+      // Even the newly rotated token is now revoked
+      const followUpRes = await request(app).post('/api/v1/auth/refresh').send({
+        refreshToken: rotatedRefreshToken,
+      });
+      expect(followUpRes.status).toBe(401);
+      expect(followUpRes.body.code).toBe('REFRESH_TOKEN_REUSED');
+    });
+
+    it('rejects expired refresh token', async () => {
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+
+      await runWithTenant(companyAId, () =>
+        RefreshTokenModel.updateMany(
+          { userId: userAId },
+          { $set: { expiresAt: new Date(Date.now() - 1000) } },
+        ).exec(),
+      );
+
+      const refreshRes = await request(app).post('/api/v1/auth/refresh').send({
+        refreshToken: loginRes.body.refreshToken,
+      });
+      expect(refreshRes.status).toBe(401);
+      expect(refreshRes.body.code).toBe('REFRESH_TOKEN_EXPIRED');
+    });
+
+    it('rejects refresh for deactivated user and revokes active tokens (AUTH-4)', async () => {
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+
+      await runWithTenant(companyAId, () =>
+        UserModel.updateOne({ _id: userAId }, { $set: { isActive: false } }).exec(),
+      );
+
+      const refreshRes = await request(app).post('/api/v1/auth/refresh').send({
+        refreshToken: loginRes.body.refreshToken,
+      });
+      expect(refreshRes.status).toBe(403);
+      expect(refreshRes.body.code).toBe('ACCOUNT_DEACTIVATED');
+    });
+
+    it('revokes refresh token on logout', async () => {
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+      const refreshToken = loginRes.body.refreshToken as string;
+
+      const logoutRes = await request(app).post('/api/v1/auth/logout').send({
+        refreshToken,
+      });
+      expect(logoutRes.status).toBe(200);
+      expect(logoutRes.body).toEqual({ loggedOut: true });
+
+      const afterLogoutRefresh = await request(app).post('/api/v1/auth/refresh').send({
+        refreshToken,
+      });
+      expect(afterLogoutRefresh.status).toBe(401);
+    });
+  });
+
+  describe('Auth Middleware (AUTH-4), Missing Tenant Context, and Cross-Tenant Isolation', () => {
+    it('throws TenantContextError when querying or creating without runWithTenant', async () => {
+      await expect(UserModel.find({})).rejects.toThrow(TenantContextError);
+      await expect(RefreshTokenModel.findOne({})).rejects.toThrow(TenantContextError);
+      await expect(OtpCodeModel.countDocuments({})).rejects.toThrow(TenantContextError);
+      await expect(
+        UserModel.create({
+          companyId: new mongoose.Types.ObjectId(companyAId),
+          name: 'No Context',
+          phone: '+919999999999',
+          role: 'rep',
+        }),
+      ).rejects.toThrow(TenantContextError);
+
+      await expect(
+        runWithTenant(companyAId, () =>
+          UserModel.aggregate([{ $match: { isActive: true } }]).exec(),
+        ),
+      ).resolves.toHaveLength(1);
+
+      await expect(
+        UserModel.aggregate([{ $match: { isActive: true } }]),
+      ).rejects.toThrow(TenantContextError);
+    });
+
+    it('returns TENANT_CONTEXT_REQUIRED error when protected route misses tenantMiddleware', async () => {
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+
+      const res = await request(app)
+        .get('/api/v1/_test/no-tenant-middleware')
+        .set('Authorization', `Bearer ${loginRes.body.accessToken}`);
+
+      expect(res.status).toBe(500);
+      expect(res.body.code).toBe('TENANT_CONTEXT_REQUIRED');
+      expect(res.body.stack).toBeUndefined();
+    });
+
+    it('immediately rejects an already-issued unexpired JWT once user is deactivated (AUTH-4)', async () => {
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+      const accessToken = loginRes.body.accessToken as string;
+
+      // Works while active
+      const activeRes = await request(app)
+        .get('/api/v1/_test/tenant-users')
+        .set('Authorization', `Bearer ${accessToken}`);
+      expect(activeRes.status).toBe(200);
+      expect(activeRes.body.reqAuth).toEqual({
+        userId: userAId,
+        companyId: companyAId,
+        role: 'rep',
+      });
+
+      // Deactivate user while JWT is still unexpired
+      await runWithTenant(companyAId, () =>
+        UserModel.updateOne({ _id: userAId }, { $set: { isActive: false } }).exec(),
+      );
+
+      const deactivatedRes = await request(app)
+        .get('/api/v1/_test/tenant-users')
+        .set('Authorization', `Bearer ${accessToken}`);
+      expect(deactivatedRes.status).toBe(403);
+      expect(deactivatedRes.body.code).toBe('ACCOUNT_DEACTIVATED');
+    });
+
+    it('enforces cross-tenant isolation and ignores client-supplied companyId in query/body', async () => {
+      const loginARes = await request(app).post('/api/v1/auth/login').send({
+        email: userAEmail,
+        password: userAPassword,
+      });
+      const tokenA = loginARes.body.accessToken as string;
+
+      // Company A user querying Company B user ID gets 404
+      const crossReadRes = await request(app)
+        .get(`/api/v1/_test/tenant-users/${userBId}`)
+        .set('Authorization', `Bearer ${tokenA}`);
+      expect(crossReadRes.status).toBe(404);
+      expect(crossReadRes.body.code).toBe('USER_NOT_FOUND');
+
+      // Passing Company B companyId in query or body never leaks Company B data
+      const spoofRes = await request(app)
+        .post(`/api/v1/_test/tenant-users-lookup?companyId=${companyBId}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ companyId: companyBId });
+
+      expect(spoofRes.status).toBe(200);
+      expect(spoofRes.body.users).toHaveLength(1);
+      expect(spoofRes.body.users[0].companyId).toBe(companyAId);
+      expect(spoofRes.body.users[0]._id).toBe(userAId);
+
+      // Direct plugin test: company A context cannot update or delete company B docs
+      const updateResult = await runWithTenant(companyAId, () =>
+        UserModel.updateOne({ _id: userBId, companyId: companyBId }, { $set: { name: 'Hacked' } }).exec(),
+      );
+      expect(updateResult.matchedCount).toBe(0);
+
+      const userBStillIntact = await runWithoutTenant('test-verify', () =>
+        UserModel.findById(userBId).lean().exec(),
+      );
+      expect(userBStillIntact?.name).toBe('Bob Manager');
+    });
+  });
+});

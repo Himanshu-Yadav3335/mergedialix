@@ -1,40 +1,51 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Types } from 'mongoose';
+import { TenantContextError } from '../errors/app-error';
 
-export class TenantContextError extends Error {
-  public readonly code = 'TENANT_CONTEXT_ERROR';
+export type TenantContextStore =
+  | {
+      mode: 'tenant';
+      companyId: string;
+    }
+  | {
+      mode: 'system';
+      reason: string;
+    };
 
-  constructor(message: string) {
-    super(message);
-    this.name = 'TenantContextError';
+const tenantStorage = new AsyncLocalStorage<TenantContextStore>();
+
+export function runWithTenant<T>(companyId: string, fn: () => T): T {
+  if (!companyId || !Types.ObjectId.isValid(companyId)) {
+    throw new TenantContextError('Invalid or missing companyId for tenant context');
   }
+  return tenantStorage.run({ mode: 'tenant', companyId }, fn);
 }
 
-interface TenantStore {
-  companyId: Types.ObjectId;
-}
-
-const tenantStorage = new AsyncLocalStorage<TenantStore>();
-
-export function runWithTenant<T>(
-  companyId: Types.ObjectId | string,
-  fn: () => Promise<T> | T,
-): Promise<T> | T {
-  const objectId =
-    companyId instanceof Types.ObjectId ? companyId : new Types.ObjectId(companyId);
-  return tenantStorage.run({ companyId: objectId }, fn);
-}
-
-export function getOptionalTenantId(): Types.ObjectId | undefined {
-  return tenantStorage.getStore()?.companyId;
-}
-
-export function requireTenantId(): Types.ObjectId {
-  const tenantId = getOptionalTenantId();
-  if (!tenantId) {
-    throw new TenantContextError(
-      'Database operation attempted without an active tenant context',
-    );
+/**
+ * Explicitly enters a system-level (non-tenant) execution scope.
+ * Must ONLY be used at pre-authentication boundaries (login, OTP request/verify, refresh, logout)
+ * before a verified JWT exists.
+ */
+export function runWithoutTenant<T>(reason: string, fn: () => T): T {
+  if (!reason.trim()) {
+    throw new TenantContextError('A reason is required for system context');
   }
-  return tenantId;
+  return tenantStorage.run({ mode: 'system', reason }, fn);
+}
+
+export function getTenantContext(): TenantContextStore | undefined {
+  return tenantStorage.getStore();
+}
+
+export function getTenantCompanyId(): string | undefined {
+  const store = tenantStorage.getStore();
+  return store?.mode === 'tenant' ? store.companyId : undefined;
+}
+
+export function requireTenantCompanyId(): string {
+  const companyId = getTenantCompanyId();
+  if (!companyId) {
+    throw new TenantContextError('Tenant context is required for this operation');
+  }
+  return companyId;
 }

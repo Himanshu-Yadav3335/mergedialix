@@ -1,43 +1,65 @@
-import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
-import { tenantPlugin } from '../plugins/tenant.plugin.js';
+import { Schema, model, type Document, type Types } from 'mongoose';
+import { tenantPlugin } from '../plugins/tenant.plugin';
 
-const refreshTokenSchema = new Schema(
+export interface RefreshTokenDocument extends Document {
+  _id: Types.ObjectId;
+  companyId: Types.ObjectId;
+  userId: Types.ObjectId;
+  tokenHash: string;
+  deviceId?: string;
+  expiresAt: Date;
+  revokedAt?: Date | null;
+  replacedByTokenHash?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const refreshTokenSchema = new Schema<RefreshTokenDocument>(
   {
     companyId: {
       type: Schema.Types.ObjectId,
       ref: 'Company',
       required: true,
+      index: true,
     },
     userId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      index: true,
     },
     tokenHash: {
       type: String,
       required: true,
+      unique: true,
     },
     deviceId: {
       type: String,
-      required: true,
       trim: true,
+      maxlength: 128,
     },
     expiresAt: {
       type: Date,
       required: true,
     },
+    revokedAt: {
+      type: Date,
+      default: null,
+    },
+    replacedByTokenHash: {
+      type: String,
+      default: null,
+    },
   },
   {
-    timestamps: { createdAt: true, updatedAt: false },
+    timestamps: true,
   },
 );
 
 refreshTokenSchema.plugin(tenantPlugin);
 
+// PRD 8.4: TTL index on expiresAt
 refreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-refreshTokenSchema.index({ companyId: 1, userId: 1 });
-refreshTokenSchema.index({ tokenHash: 1 }, { unique: true });
+refreshTokenSchema.index({ companyId: 1, userId: 1, revokedAt: 1 });
 
-export type RefreshToken = InferSchemaType<typeof refreshTokenSchema>;
-export type RefreshTokenDocument = HydratedDocument<RefreshToken>;
-export const RefreshTokenModel = model('RefreshToken', refreshTokenSchema);
+export const RefreshTokenModel = model<RefreshTokenDocument>('RefreshToken', refreshTokenSchema);

@@ -1,30 +1,41 @@
-import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
-import { COMPANY_PLANS } from '@mergedialix/shared';
+import { Schema, model, type Document, type Types } from 'mongoose';
 
-const companySchema = new Schema(
+export interface CompanySettings {
+  recordingEnabled: boolean;
+  retentionDays: number;
+}
+
+export interface CompanyDocument extends Document {
+  _id: Types.ObjectId;
+  name: string;
+  plan: 'free' | 'starter' | 'growth' | 'enterprise';
+  settings: CompanySettings;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const companySchema = new Schema<CompanyDocument>(
   {
     name: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 120,
     },
     plan: {
       type: String,
-      enum: COMPANY_PLANS,
-      default: 'trial',
-      required: true,
+      enum: ['free', 'starter', 'growth', 'enterprise'],
+      default: 'free',
     },
     settings: {
       recordingEnabled: {
         type: Boolean,
         default: false,
-        required: true,
       },
       retentionDays: {
         type: Number,
         default: 90,
         min: 1,
-        required: true,
       },
     },
   },
@@ -33,6 +44,4 @@ const companySchema = new Schema(
   },
 );
 
-export type Company = InferSchemaType<typeof companySchema>;
-export type CompanyDocument = HydratedDocument<Company>;
-export const CompanyModel = model('Company', companySchema);
+export const CompanyModel = model<CompanyDocument>('Company', companySchema);

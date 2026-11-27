@@ -1,0 +1,11 @@
+import { z } from 'zod';
+
+export const E164_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;
+
+export const CALL_DIRECTIONS = ['incoming', 'outgoing', 'missed'] as const;
+export const callDirectionSchema = z.enum(CALL_DIRECTIONS);
+export type CallDirection = z.infer<typeof callDirectionSchema>;
+
+export const TASK_STATUSES = ['pending', 'completed', 'cancelled'] as const;
+export const taskStatusSchema = z.enum(TASK_STATUSES);
+export type TaskStatus = z.infer<typeof taskStatusSchema>;
