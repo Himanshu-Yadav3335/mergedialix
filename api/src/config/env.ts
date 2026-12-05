@@ -2,18 +2,32 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const isProduction = process.env.NODE_ENV === 'production';
-const isTest = process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined;
+const nodeEnv = process.env.NODE_ENV;
+const isProduction = nodeEnv === 'production';
+const isTest = nodeEnv === 'test' || process.env.JEST_WORKER_ID !== undefined;
+const allowDevFallback = nodeEnv === 'development' || isTest;
 
 function requireSecret(envKey: string, devFallback: string): string {
   const value = process.env[envKey];
   if (value && value.trim().length >= 16) {
     return value.trim();
   }
-  if (isProduction) {
+  if (!allowDevFallback) {
     throw new Error(`Missing or insecure required environment variable: ${envKey}`);
   }
   return devFallback;
+}
+
+function parseNonNegativeInt(envKey: string, defaultValue: number): number {
+  const raw = process.env[envKey];
+  if (raw === undefined || raw.trim() === '') {
+    return defaultValue;
+  }
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`Invalid non-negative integer for environment variable: ${envKey}`);
+  }
+  return Number(trimmed);
 }
 
 export const env = {
@@ -21,6 +35,7 @@ export const env = {
   IS_PRODUCTION: isProduction,
   IS_TEST: isTest,
   PORT: Number(process.env.PORT ?? 4000),
+  TRUST_PROXY_HOPS: parseNonNegativeInt('TRUST_PROXY_HOPS', 0),
   MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/mergedialix?replicaSet=rs0',
   JWT_ACCESS_SECRET: requireSecret(
     'JWT_ACCESS_SECRET',

@@ -1,5 +1,5 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
-import { tenantPlugin } from '../plugins/tenant.plugin.js';
+import { tenantPlugin } from '../plugins/tenant.plugin';
 
 const auditLogSchema = new Schema(
   {

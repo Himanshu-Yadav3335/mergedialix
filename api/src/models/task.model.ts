@@ -1,6 +1,6 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { TASK_STATUSES } from '@mergedialix/shared';
-import { tenantPlugin } from '../plugins/tenant.plugin.js';
+import { tenantPlugin } from '../plugins/tenant.plugin';
 
 const taskSchema = new Schema(
   {

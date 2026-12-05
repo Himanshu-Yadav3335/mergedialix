@@ -1,6 +1,6 @@
 import { Schema, model, type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { CALL_DIRECTIONS, E164_PHONE_REGEX } from '@mergedialix/shared';
-import { tenantPlugin } from '../plugins/tenant.plugin.js';
+import { tenantPlugin } from '../plugins/tenant.plugin';
 
 const callSchema = new Schema(
   {

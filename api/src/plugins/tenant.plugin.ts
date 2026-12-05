@@ -1,4 +1,5 @@
 import {
+  Model,
   Schema,
   Types,
   type Aggregate,
@@ -15,6 +16,7 @@ const QUERY_HOOKS = [
   'findOneAndUpdate',
   'findOneAndDelete',
   'findOneAndReplace',
+  'replaceOne',
   'updateOne',
   'updateMany',
   'deleteOne',
@@ -26,6 +28,7 @@ const QUERY_HOOKS = [
 function enforceTenantOnUpdatePayload(
   update: UpdateQuery<unknown> | null | undefined,
   tenantObjectId: Types.ObjectId,
+  isReplace = false,
 ): void {
   if (!update || typeof update !== 'object' || Array.isArray(update)) {
     return;
@@ -36,6 +39,8 @@ function enforceTenantOnUpdatePayload(
     if (String(record.companyId) !== tenantObjectId.toString()) {
       throw new TenantContextError('Cannot reassign companyId across tenants');
     }
+  } else if (isReplace) {
+    record.companyId = tenantObjectId;
   }
 
   const $set = record.$set as Record<string, unknown> | undefined;
@@ -79,27 +84,33 @@ export function tenantPlugin(schema: Schema): void {
     }
   });
 
-  schema.pre('insertMany', function onInsertMany(docs: unknown) {
-    const ctx = getTenantContext();
-    if (!ctx) {
-      throw new TenantContextError('Tenant context is required for insertMany');
-    }
-    if (ctx.mode === 'system') {
-      return;
-    }
+  schema.pre('insertMany', function onInsertMany(next, docs: unknown) {
+    try {
+      const ctx = getTenantContext();
+      if (!ctx) {
+        throw new TenantContextError('Tenant context is required for insertMany');
+      }
+      if (ctx.mode === 'system') {
+        next();
+        return;
+      }
 
-    const docList = Array.isArray(docs) ? docs : [docs];
-    const tenantObjectId = new Types.ObjectId(ctx.companyId);
-    for (const item of docList) {
-      if (!item || typeof item !== 'object') {
-        continue;
+      const docList = Array.isArray(docs) ? docs : [docs];
+      const tenantObjectId = new Types.ObjectId(ctx.companyId);
+      for (const item of docList) {
+        if (!item || typeof item !== 'object') {
+          continue;
+        }
+        const doc = item as Record<string, unknown>;
+        if (!doc.companyId) {
+          doc.companyId = tenantObjectId;
+        } else if (String(doc.companyId) !== tenantObjectId.toString()) {
+          throw new TenantContextError('Bulk insert contains document from another tenant');
+        }
       }
-      const doc = item as Record<string, unknown>;
-      if (!doc.companyId) {
-        doc.companyId = tenantObjectId;
-      } else if (String(doc.companyId) !== tenantObjectId.toString()) {
-        throw new TenantContextError('Bulk insert contains document from another tenant');
-      }
+      next();
+    } catch (error) {
+      next(error as Error);
     }
   });
 
@@ -122,9 +133,23 @@ export function tenantPlugin(schema: Schema): void {
       });
 
       const update = this.getUpdate() as UpdateQuery<unknown> | null | undefined;
-      enforceTenantOnUpdatePayload(update, tenantObjectId);
+      const isReplace = hook === 'replaceOne' || hook === 'findOneAndReplace';
+      enforceTenantOnUpdatePayload(update, tenantObjectId, isReplace);
     });
   }
+
+  // Mongoose 8 does not provide a schema.pre('bulkWrite') hook for sub-operations,
+  // so block bulkWrite in tenant mode and allow it only in explicit system mode.
+  schema.statics.bulkWrite = async function guardedBulkWrite(
+    this: Model<unknown>,
+    ...args: Parameters<typeof Model.bulkWrite>
+  ) {
+    const ctx = getTenantContext();
+    if (!ctx || ctx.mode !== 'system') {
+      throw new TenantContextError('bulkWrite is only permitted in system context');
+    }
+    return Model.bulkWrite.apply(this, args);
+  };
 
   schema.pre('aggregate', function onTenantAggregate(this: Aggregate<unknown[]>) {
     const ctx = getTenantContext();

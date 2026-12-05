@@ -1,12 +1,11 @@
 import bcrypt from 'bcryptjs';
+import { describe, it, expect, beforeAll, beforeEach, jest } from '@jest/globals';
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
-import { connectDatabase, disconnectDatabase } from '../src/db/connect';
 import { runWithTenant, runWithoutTenant } from '../src/db/tenant-context';
 import { NotFoundError, TenantContextError } from '../src/errors/app-error';
 import { authenticate } from '../src/middleware/auth.middleware';
@@ -15,7 +14,7 @@ import { CompanyModel } from '../src/models/company.model';
 import { OtpCodeModel } from '../src/models/otp-code.model';
 import { RefreshTokenModel } from '../src/models/refresh-token.model';
 import { UserModel } from '../src/models/user.model';
-import { AuthService, StubSmsSender, type SmsSender } from '../src/services/auth.service';
+import { AuthService, DUMMY_PASSWORD_HASH, StubSmsSender, type SmsSender } from '../src/services/auth.service';
 import { asyncHandler } from '../src/utils/async-handler';
 import { maskPhone } from '../src/utils/logger';
 
@@ -31,8 +30,15 @@ class CapturingSmsSender implements SmsSender {
   }
 }
 
+function firstOtp(sender: CapturingSmsSender): string {
+  const msg = sender.sentMessages[0];
+  if (!msg) {
+    throw new Error('No OTP sent');
+  }
+  return msg.otp;
+}
+
 describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () => {
-  let replSet: MongoMemoryReplSet;
   let smsSender: CapturingSmsSender;
   let authService: AuthService;
   let app: express.Express;
@@ -51,12 +57,6 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
   const userBPassword = 'OtherPassword!456';
 
   beforeAll(async () => {
-    process.env.NODE_ENV = 'test';
-    replSet = await MongoMemoryReplSet.create({
-      replSet: { count: 1 },
-    });
-    await connectDatabase(replSet.getUri());
-
     await Promise.all([
       CompanyModel.syncIndexes(),
       UserModel.syncIndexes(),
@@ -129,22 +129,8 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
     });
   });
 
-  afterAll(async () => {
-    await disconnectDatabase();
-    if (replSet) {
-      await replSet.stop();
-    }
-  });
-
   beforeEach(async () => {
     smsSender.clear();
-    await mongoose.connection.dropDatabase();
-    await Promise.all([
-      CompanyModel.syncIndexes(),
-      UserModel.syncIndexes(),
-      RefreshTokenModel.syncIndexes(),
-      OtpCodeModel.syncIndexes(),
-    ]);
 
     const companyA = await CompanyModel.create({ name: 'Alpha Sales Corp', plan: 'growth' });
     const companyB = await CompanyModel.create({ name: 'Beta Realty Ltd', plan: 'starter' });
@@ -199,6 +185,10 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
       expect(otpTtl?.expireAfterSeconds).toBe(0);
     });
 
+    it('uses env.BCRYPT_ROUNDS for DUMMY_PASSWORD_HASH', () => {
+      expect(bcrypt.getRounds(DUMMY_PASSWORD_HASH)).toBe(env.BCRYPT_ROUNDS);
+    });
+
     it('masks phone numbers and stub SMS sender never logs OTP or full phone', async () => {
       expect(maskPhone('+919876543210')).toBe('***3210');
 
@@ -246,10 +236,11 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
         RefreshTokenModel.find({ userId: userAId }).lean().exec(),
       );
       expect(storedTokens).toHaveLength(1);
-      expect(storedTokens[0].tokenHash).not.toBe(res.body.refreshToken);
-      expect(storedTokens[0].deviceId).toBe('android-pixel-8');
+      const stored=storedTokens[0]!;
+      expect(stored.tokenHash).not.toBe(res.body.refreshToken);
+      expect(stored.deviceId).toBe('android-pixel-8');
       const diffDays =
-        (new Date(storedTokens[0].expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+        (new Date(stored.expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
       expect(diffDays).toBeGreaterThan(29);
       expect(diffDays).toBeLessThanOrEqual(30.1);
     });
@@ -305,8 +296,8 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
 
       expect(reqRes.status).toBe(200);
       expect(smsSender.sentMessages).toHaveLength(1);
-      expect(smsSender.sentMessages[0].phoneE164).toBe(userAPhone);
-      const otp = smsSender.sentMessages[0].otp;
+      expect(smsSender.sentMessages[0]?.phoneE164).toBe(userAPhone);
+      const otp = firstOtp(smsSender);
       expect(otp).toMatch(/^\d{6}$/);
 
       const storedOtp = await runWithTenant(companyAId, () =>
@@ -355,7 +346,7 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
 
     it('locks out OTP after max wrong attempts', async () => {
       await request(app).post('/api/v1/auth/otp/request').send({ phone: userAPhone });
-      const actualOtp = smsSender.sentMessages[0].otp;
+      const actualOtp = firstOtp(smsSender);
       const wrongOtp = actualOtp === '000000' ? '111111' : '000000';
 
       for (let i = 0; i < env.OTP_MAX_ATTEMPTS; i += 1) {
@@ -378,7 +369,7 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
       // Request OTP while active
       await request(app).post('/api/v1/auth/otp/request').send({ phone: userAPhone });
       expect(smsSender.sentMessages).toHaveLength(1);
-      const otp = smsSender.sentMessages[0].otp;
+      const otp = firstOtp(smsSender);
 
       // Deactivate user before verification
       await runWithTenant(companyAId, () =>
@@ -489,6 +480,38 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
     });
   });
 
+  describe('Proxy trust (TRUST_PROXY_HOPS)', () => {
+    it('respects X-Forwarded-For with 1 hop and ignores it with 0 hops', async () => {
+      const appNoProxy = createApp({
+        trustProxyHops: 0,
+        mountExtraRoutes: (apiV1) => {
+          apiV1.get('/_test/ip', (req, res) => {
+            res.status(200).json({ ip: req.ip });
+          });
+        },
+      });
+      const res0 = await request(appNoProxy)
+        .get('/api/v1/_test/ip')
+        .set('X-Forwarded-For', '203.0.113.10');
+      expect(res0.status).toBe(200);
+      expect(res0.body.ip).not.toBe('203.0.113.10');
+
+      const appOneHop = createApp({
+        trustProxyHops: 1,
+        mountExtraRoutes: (apiV1) => {
+          apiV1.get('/_test/ip', (req, res) => {
+            res.status(200).json({ ip: req.ip });
+          });
+        },
+      });
+      const res1 = await request(appOneHop)
+        .get('/api/v1/_test/ip')
+        .set('X-Forwarded-For', '203.0.113.10');
+      expect(res1.status).toBe(200);
+      expect(res1.body.ip).toBe('203.0.113.10');
+    });
+  });
+
   describe('Auth Middleware (AUTH-4), Missing Tenant Context, and Cross-Tenant Isolation', () => {
     it('throws TenantContextError when querying or creating without runWithTenant', async () => {
       await expect(UserModel.find({})).rejects.toThrow(TenantContextError);
@@ -527,6 +550,43 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
       expect(res.status).toBe(500);
       expect(res.body.code).toBe('TENANT_CONTEXT_REQUIRED');
       expect(res.body.stack).toBeUndefined();
+    });
+
+    it('rejects tokens signed with HS512 or alg none with INVALID_TOKEN', async () => {
+      const hs512Token = jwt.sign(
+        {
+          sub: userAId,
+          companyId: companyAId,
+          role: 'rep',
+          type: 'access',
+        },
+        env.JWT_ACCESS_SECRET,
+        { algorithm: 'HS512', expiresIn: 900 },
+      );
+
+      const hs512Res = await request(app)
+        .get('/api/v1/_test/tenant-users')
+        .set('Authorization', `Bearer ${hs512Token}`);
+      expect(hs512Res.status).toBe(401);
+      expect(hs512Res.body.code).toBe('INVALID_TOKEN');
+
+      const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+      const payload = Buffer.from(
+        JSON.stringify({
+          sub: userAId,
+          companyId: companyAId,
+          role: 'rep',
+          type: 'access',
+          exp: Math.floor(Date.now() / 1000) + 900,
+        }),
+      ).toString('base64url');
+      const noneToken = `${header}.${payload}.`;
+
+      const noneRes = await request(app)
+        .get('/api/v1/_test/tenant-users')
+        .set('Authorization', `Bearer ${noneToken}`);
+      expect(noneRes.status).toBe(401);
+      expect(noneRes.body.code).toBe('INVALID_TOKEN');
     });
 
     it('immediately rejects an already-issued unexpired JWT once user is deactivated (AUTH-4)', async () => {
