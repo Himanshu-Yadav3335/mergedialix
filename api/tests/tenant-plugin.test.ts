@@ -355,9 +355,9 @@ describe('runWithoutTenant usage guard', () => {
       }
     }
 
-    expect(offenders).toHaveLength(0);
     if (offenders.length > 0) {
       throw new Error(`runWithoutTenant found in unexpected files:\n${offenders.join('\n')}`);
     }
+    expect(offenders).toHaveLength(0);
   });
 });

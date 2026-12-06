@@ -512,6 +512,25 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
     });
   });
 
+  describe('Request body limit (100kb)', () => {
+    it('returns 413 in standard { code, message, details } shape for JSON bodies over 100kb', async () => {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .send({
+          email: userAEmail,
+          password: 'a'.repeat(110 * 1024),
+        });
+
+      expect(res.status).toBe(413);
+      expect(res.body).toEqual({
+        code: 'PAYLOAD_TOO_LARGE',
+        message: expect.any(String),
+        details: null,
+      });
+      expect(res.body.stack).toBeUndefined();
+    });
+  });
+
   describe('Auth Middleware (AUTH-4), Missing Tenant Context, and Cross-Tenant Isolation', () => {
     it('throws TenantContextError when querying or creating without runWithTenant', async () => {
       await expect(UserModel.find({})).rejects.toThrow(TenantContextError);

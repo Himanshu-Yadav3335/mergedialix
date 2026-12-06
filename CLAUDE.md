@@ -39,6 +39,7 @@ mergedialix/
 7. **Every route needs a cross-tenant test**: a user from company A must get 404 or 403 for company B data.
 8. **Errors** return `{ code, message, details }` with the correct HTTP status. No stack traces in responses.
 9. **No direct database access** from the dashboard or the mobile app. Everything goes through the API under `/api/v1`.
+10.Zod must be >= 4.6.7 before any deploy, and every array schema needs an explicit .max(). Do not add array schemas on Zod 3.
 
 ## Coding conventions
 

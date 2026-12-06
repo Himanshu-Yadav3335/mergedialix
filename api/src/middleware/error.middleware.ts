@@ -4,6 +4,18 @@ import { ZodError } from 'zod';
 import { AppError, NotFoundError } from '../errors/app-error';
 import { logError } from '../utils/logger';
 
+function isPayloadTooLargeError(err: unknown): boolean {
+  if (!(err instanceof Error)) {
+    return false;
+  }
+  const candidate = err as Error & { type?: unknown; status?: unknown; statusCode?: unknown };
+  return (
+    candidate.type === 'entity.too.large' ||
+    candidate.status === 413 ||
+    candidate.statusCode === 413
+  );
+}
+
 export function notFoundHandler(_req: Request, _res: Response, next: NextFunction): void {
   next(new NotFoundError('ROUTE_NOT_FOUND', 'The requested endpoint does not exist'));
 }
@@ -32,6 +44,15 @@ export function errorHandler(
         code: issue.code,
         message: issue.message,
       })),
+    });
+    return;
+  }
+
+  if (isPayloadTooLargeError(err)) {
+    res.status(413).json({
+      code: 'PAYLOAD_TOO_LARGE',
+      message: 'Request payload exceeds the maximum allowed size',
+      details: null,
     });
     return;
   }
