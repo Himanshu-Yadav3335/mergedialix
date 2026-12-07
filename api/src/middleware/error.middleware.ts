@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { ZodError } from 'zod';
 import { AppError, NotFoundError } from '../errors/app-error';
 import { logError } from '../utils/logger';
+import { formatZodIssues } from './validate.middleware';
 
 function isPayloadTooLargeError(err: unknown): boolean {
   if (!(err instanceof Error)) {
@@ -39,11 +40,7 @@ export function errorHandler(
     res.status(400).json({
       code: 'VALIDATION_ERROR',
       message: 'Invalid request payload',
-      details: err.issues.map((issue) => ({
-        path: issue.path.join('.'),
-        code: issue.code,
-        message: issue.message,
-      })),
+      details: formatZodIssues(err.issues),
     });
     return;
   }

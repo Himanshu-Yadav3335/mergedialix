@@ -15,7 +15,7 @@ export const e164PhoneSchema = z
     const normalized = normalizePhoneE164(value);
     if (!normalized) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Invalid phone number; must be valid or E.164 format',
       });
       return z.NEVER;
@@ -23,43 +23,33 @@ export const e164PhoneSchema = z
     return normalized;
   });
 
-export const otpRequestSchema = z
-  .object({
-    phone: e164PhoneSchema,
-  })
-  .strict();
+export const otpRequestSchema = z.strictObject({
+  phone: e164PhoneSchema,
+});
 
-export const otpVerifySchema = z
-  .object({
-    phone: e164PhoneSchema,
-    otp: z
-      .string()
-      .trim()
-      .regex(/^\d{6}$/, 'OTP must be a 6-digit numeric code'),
-    deviceId: z.string().trim().min(1).max(128).optional(),
-  })
-  .strict();
+export const otpVerifySchema = z.strictObject({
+  phone: e164PhoneSchema,
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'OTP must be a 6-digit numeric code'),
+  deviceId: z.string().trim().min(1).max(128).optional(),
+});
 
-export const loginSchema = z
-  .object({
-    email: z.string().trim().email('Invalid email address').toLowerCase(),
-    password: z.string().min(1, 'Password is required').max(128),
-    deviceId: z.string().trim().min(1).max(128).optional(),
-  })
-  .strict();
+export const loginSchema = z.strictObject({
+  email: z.string().trim().toLowerCase().pipe(z.email('Invalid email address')),
+  password: z.string().min(1, 'Password is required').max(128),
+  deviceId: z.string().trim().min(1).max(128).optional(),
+});
 
-export const refreshTokenSchema = z
-  .object({
-    refreshToken: z.string().trim().min(20, 'Invalid refresh token').max(512),
-    deviceId: z.string().trim().min(1).max(128).optional(),
-  })
-  .strict();
+export const refreshTokenSchema = z.strictObject({
+  refreshToken: z.string().trim().min(20, 'Invalid refresh token').max(512),
+  deviceId: z.string().trim().min(1).max(128).optional(),
+});
 
-export const logoutSchema = z
-  .object({
-    refreshToken: z.string().trim().min(20, 'Invalid refresh token').max(512),
-  })
-  .strict();
+export const logoutSchema = z.strictObject({
+  refreshToken: z.string().trim().min(20, 'Invalid refresh token').max(512),
+});
 
 export type OtpRequestInput = z.infer<typeof otpRequestSchema>;
 export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;

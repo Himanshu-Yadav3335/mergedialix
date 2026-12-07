@@ -38,6 +38,18 @@ describe('Environment configuration (env.ts)', () => {
     expect(() => loadEnvModule()).toThrow(/JWT_ACCESS_SECRET/);
   });
 
+  it('throws naming OTP_SECRET when JWT_ACCESS_SECRET is set but OTP_SECRET is missing', () => {
+    delete process.env.JEST_WORKER_ID;
+    process.env.JWT_ACCESS_SECRET = 'a-sufficiently-long-secret-value-1234';
+    delete process.env.OTP_SECRET;
+
+    process.env.NODE_ENV = 'production';
+    expect(() => loadEnvModule()).toThrow(/OTP_SECRET/);
+
+    delete process.env.NODE_ENV;
+    expect(() => loadEnvModule()).toThrow(/OTP_SECRET/);
+  });
+
   it('allows fallback secrets in development and test', () => {
     delete process.env.JEST_WORKER_ID;
     delete process.env.JWT_ACCESS_SECRET;
