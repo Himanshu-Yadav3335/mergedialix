@@ -84,33 +84,28 @@ export function tenantPlugin(schema: Schema): void {
     }
   });
 
-  schema.pre('insertMany', function onInsertMany(next, docs: unknown) {
-    try {
-      const ctx = getTenantContext();
-      if (!ctx) {
-        throw new TenantContextError('Tenant context is required for insertMany');
-      }
-      if (ctx.mode === 'system') {
-        next();
-        return;
-      }
+  // Mongoose 9: pre hooks no longer receive next(). Throwing rejects the insertMany call.
+  schema.pre('insertMany', function onInsertMany(docs: unknown) {
+    const ctx = getTenantContext();
+    if (!ctx) {
+      throw new TenantContextError('Tenant context is required for insertMany');
+    }
+    if (ctx.mode === 'system') {
+      return;
+    }
 
-      const docList = Array.isArray(docs) ? docs : [docs];
-      const tenantObjectId = new Types.ObjectId(ctx.companyId);
-      for (const item of docList) {
-        if (!item || typeof item !== 'object') {
-          continue;
-        }
-        const doc = item as Record<string, unknown>;
-        if (!doc.companyId) {
-          doc.companyId = tenantObjectId;
-        } else if (String(doc.companyId) !== tenantObjectId.toString()) {
-          throw new TenantContextError('Bulk insert contains document from another tenant');
-        }
+    const docList = Array.isArray(docs) ? docs : [docs];
+    const tenantObjectId = new Types.ObjectId(ctx.companyId);
+    for (const item of docList) {
+      if (!item || typeof item !== 'object') {
+        continue;
       }
-      next();
-    } catch (error) {
-      next(error as Error);
+      const doc = item as Record<string, unknown>;
+      if (!doc.companyId) {
+        doc.companyId = tenantObjectId;
+      } else if (String(doc.companyId) !== tenantObjectId.toString()) {
+        throw new TenantContextError('Bulk insert contains document from another tenant');
+      }
     }
   });
 

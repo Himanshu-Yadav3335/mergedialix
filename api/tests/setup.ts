@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import mongoose from 'mongoose';
 import { beforeAll, afterAll, afterEach } from '@jest/globals';
@@ -23,7 +24,12 @@ beforeAll(async () => {
     replSet: { count: 1, storageEngine: 'wiredTiger' },
   });
   mongoose.set('strictQuery', true);
-  await mongoose.connect(replSet.getUri());
+  await mongoose.connect(replSet.getUri(), {
+    // Tests only. Workaround for MongoDB Node driver >= 7.6 under Jest (NODE-7832): without an
+    // explicit OS adapter the client metadata fails to build and the server rejects the handshake
+    // with "Missing required sub-document 'driver'". Remove once the driver fixes it.
+    runtimeAdapters: { os },
+  });
   await Promise.all(
     Object.values(mongoose.models).map((model) => model.syncIndexes()),
   );
