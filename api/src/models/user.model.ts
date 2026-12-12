@@ -1,5 +1,11 @@
 import { Schema, model, type Document, type Types } from 'mongoose';
-import { USER_ROLES, normalizePhoneE164, type AuthUserSummary, type UserRole } from '@mergedialix/shared';
+import {
+  MAX_EXCLUDED_NUMBERS,
+  USER_ROLES,
+  normalizePhoneE164,
+  type AuthUserSummary,
+  type UserRole,
+} from '@mergedialix/shared';
 import { tenantPlugin } from '../plugins/tenant.plugin';
 
 export interface UserDocument extends Document {
@@ -11,6 +17,8 @@ export interface UserDocument extends Document {
   passwordHash?: string;
   role: UserRole;
   managerId?: Types.ObjectId;
+  /** E.164 numbers whose calls are never synced (CALL-6). Normalised and deduped on validate. */
+  excludedNumbers: string[];
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -55,6 +63,14 @@ const userSchema = new Schema<UserDocument>(
       type: Schema.Types.ObjectId,
       ref: 'User',
     },
+    excludedNumbers: {
+      type: [String],
+      default: [],
+      validate: {
+        validator: (value: string[]) => value.length <= MAX_EXCLUDED_NUMBERS,
+        message: `excludedNumbers can hold at most ${MAX_EXCLUDED_NUMBERS} numbers`,
+      },
+    },
     isActive: {
       type: Boolean,
       required: true,
@@ -66,7 +82,7 @@ const userSchema = new Schema<UserDocument>(
   },
 );
 
-userSchema.pre('validate', function normalizeUserPhone(this: UserDocument) {
+userSchema.pre('validate', function normalizeUserNumbers(this: UserDocument) {
   if (this.phone) {
     const normalized = normalizePhoneE164(this.phone);
     if (!normalized) {
@@ -74,6 +90,22 @@ userSchema.pre('validate', function normalizeUserPhone(this: UserDocument) {
       return;
     }
     this.phone = normalized;
+  }
+
+  // NOTE: this hook runs on save()/validate() only. updateOne/findOneAndUpdate skip it
+  // unless runValidators is set, so any endpoint that changes excludedNumbers must use
+  // save() (or runValidators: true) to get normalisation and the size limit.
+  if (this.isNew || this.isModified('excludedNumbers')) {
+    const unique = new Set<string>();
+    for (const raw of this.excludedNumbers ?? []) {
+      const normalized = normalizePhoneE164(raw);
+      if (!normalized) {
+        this.invalidate('excludedNumbers', 'excludedNumbers must contain valid phone numbers');
+        return;
+      }
+      unique.add(normalized);
+    }
+    this.excludedNumbers = [...unique];
   }
 });
 

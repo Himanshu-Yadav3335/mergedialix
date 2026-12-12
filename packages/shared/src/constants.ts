@@ -9,3 +9,4 @@ export type CallDirection = z.infer<typeof callDirectionSchema>;
 export const TASK_STATUSES = ['pending', 'completed', 'cancelled'] as const;
 export const taskStatusSchema = z.enum(TASK_STATUSES);
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
+export const MAX_EXCLUDED_NUMBERS = 500;
