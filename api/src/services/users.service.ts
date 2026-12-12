@@ -10,6 +10,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../error
 import { CompanyModel } from '../models/company.model';
 import { RefreshTokenModel } from '../models/refresh-token.model';
 import { UserModel, type UserDocument } from '../models/user.model';
+import { writeAuditLog } from './audit-log.service';
 import { getTeamUserIds, type ScopeAuth } from './role-scope.service';
 
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
@@ -160,23 +161,33 @@ export class UsersService {
     };
   }
 
-  async create(_auth: ScopeAuth, input: CreateUserInput): Promise<UserResponse> {
-    if (input.managerId) {
-      if (input.role !== 'rep') {
-        throw invalidManager('Only reps can have a manager');
-      }
-      await this.assertValidManager(input.managerId, null);
+  /** Creates the user and its audit entry in one transaction. */
+  async create(auth: ScopeAuth, input: CreateUserInput): Promise<UserResponse> {
+    if (input.managerId && input.role !== 'rep') {
+      throw invalidManager('Only reps can have a manager');
     }
 
     try {
-      const user = await UserModel.create({
-        name: input.name,
-        phone: input.phone,
-        ...(input.email ? { email: input.email } : {}),
-        role: input.role,
-        ...(input.managerId ? { managerId: new Types.ObjectId(input.managerId) } : {}),
+      return await mongoose.connection.transaction(async (session) => {
+        if (input.managerId) {
+          await this.assertValidManager(input.managerId, session);
+        }
+
+        const user = new UserModel({
+          name: input.name,
+          phone: input.phone,
+          ...(input.email ? { email: input.email } : {}),
+          role: input.role,
+          ...(input.managerId ? { managerId: new Types.ObjectId(input.managerId) } : {}),
+        });
+        await user.save({ session });
+
+        await writeAuditLog(
+          { actorId: auth.userId, action: 'user.create', entity: 'User', entityId: user._id },
+          session,
+        );
+        return toUserResponse(user);
       });
-      return toUserResponse(user);
     } catch (error) {
       throw mapWriteError(error);
     }
@@ -224,12 +235,23 @@ export class UsersService {
         if (input.role !== undefined) user.role = input.role;
 
         if (nextRole !== 'rep' || input.managerId === null) {
-          user.set('managerId', undefined);
+          if (user.managerId) {
+            user.set('managerId', undefined);
+          }
         } else if (typeof input.managerId === 'string') {
           user.managerId = new Types.ObjectId(input.managerId);
         }
 
+        // Audit only when something really changed (setting the same value is not a change).
+        const changed = user.isModified();
         await user.save({ session });
+
+        if (changed) {
+          await writeAuditLog(
+            { actorId: auth.userId, action: 'user.update', entity: 'User', entityId: user._id },
+            session,
+          );
+        }
         return toUserResponse(user);
       });
     } catch (error) {
@@ -238,9 +260,10 @@ export class UsersService {
   }
 
   /**
-   * Deactivates the user and revokes all their refresh tokens in ONE transaction.
-   * Idempotent. The access token dies immediately because authenticate re-checks
-   * isActive on every request.
+   * Deactivates the user, revokes all their refresh tokens and writes the audit entry
+   * in ONE transaction. Idempotent: an already inactive user returns 200 with no audit
+   * entry. The access token dies immediately because authenticate re-checks isActive
+   * on every request.
    */
   async deactivate(auth: ScopeAuth, id: string): Promise<UserResponse> {
     const userId = parseUserId(id);
@@ -266,6 +289,11 @@ export class UsersService {
         { $set: { revokedAt: new Date() } },
         { session },
       ).exec();
+
+      await writeAuditLog(
+        { actorId: auth.userId, action: 'user.deactivate', entity: 'User', entityId: user._id },
+        session,
+      );
 
       return toUserResponse(user);
     });
