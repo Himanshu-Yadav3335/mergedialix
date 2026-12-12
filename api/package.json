@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx src/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "seed": "tsx src/scripts/seed.ts"
   },
   "dependencies": {
     "@mergedialix/shared": "*",
