@@ -69,6 +69,17 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
 
     app = createApp({
       authService,
+      mountUnguardedRoutes: (apiV1) => {
+        // Route intentionally missing tenantMiddleware to prove DB query throws TenantContextError
+        apiV1.get(
+          '/_test/no-tenant-middleware',
+          authenticate,
+          asyncHandler(async (_req, res) => {
+            const users = await UserModel.find({}).lean();
+            res.status(200).json({ users });
+          }),
+        );
+      },
       mountExtraRoutes: (apiV1) => {
         // Test-only protected endpoints exercising auth + tenantMiddleware + Mongoose tenantPlugin
         apiV1.get(
@@ -112,16 +123,6 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
             const requestedCompanyId = req.body?.companyId ?? req.query?.companyId;
             const filter = requestedCompanyId ? { companyId: requestedCompanyId } : {};
             const users = await UserModel.find(filter).select('_id companyId name').lean();
-            res.status(200).json({ users });
-          }),
-        );
-
-        // Route intentionally missing tenantMiddleware to prove DB query throws TenantContextError
-        apiV1.get(
-          '/_test/no-tenant-middleware',
-          authenticate,
-          asyncHandler(async (_req, res) => {
-            const users = await UserModel.find({}).lean();
             res.status(200).json({ users });
           }),
         );
@@ -484,7 +485,7 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
     it('respects X-Forwarded-For with 1 hop and ignores it with 0 hops', async () => {
       const appNoProxy = createApp({
         trustProxyHops: 0,
-        mountExtraRoutes: (apiV1) => {
+        mountUnguardedRoutes: (apiV1) => {
           apiV1.get('/_test/ip', (req, res) => {
             res.status(200).json({ ip: req.ip });
           });
@@ -498,7 +499,7 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
 
       const appOneHop = createApp({
         trustProxyHops: 1,
-        mountExtraRoutes: (apiV1) => {
+        mountUnguardedRoutes: (apiV1) => {
           apiV1.get('/_test/ip', (req, res) => {
             res.status(200).json({ ip: req.ip });
           });

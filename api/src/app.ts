@@ -2,12 +2,20 @@ import cors from 'cors';
 import express, { type Express, type Router } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
+import { authenticate } from './middleware/auth.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
+import { tenantMiddleware } from './middleware/tenant.middleware';
 import { createAuthRouter } from './routes/auth.routes';
 import { AuthService, defaultAuthService } from './services/auth.service';
 
 export interface CreateAppOptions {
   authService?: AuthService;
+  /**
+   * Mounted BEFORE the auth guard. Intended for tests that need a route without
+   * authenticate/tenant middleware. Never use this for real feature routes.
+   */
+  mountUnguardedRoutes?: (apiV1: Router) => void;
+  /** Mounted AFTER the guard: every route here already has authenticate + tenant context. */
   mountExtraRoutes?: (apiV1: Router) => void;
   trustProxyHops?: number;
 }
@@ -34,7 +42,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
 
   const apiV1 = express.Router();
+
+  // Public: auth endpoints only.
   apiV1.use('/auth', createAuthRouter(options.authService ?? defaultAuthService));
+
+  if (options.mountUnguardedRoutes) {
+    options.mountUnguardedRoutes(apiV1);
+  }
+
+  // Secure by default: everything mounted below this line requires a valid JWT
+  // and runs inside the tenant context taken from that JWT.
+  apiV1.use(authenticate, tenantMiddleware);
 
   if (options.mountExtraRoutes) {
     options.mountExtraRoutes(apiV1);
