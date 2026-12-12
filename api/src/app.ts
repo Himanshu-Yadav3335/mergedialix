@@ -6,6 +6,7 @@ import { authenticate } from './middleware/auth.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import { tenantMiddleware } from './middleware/tenant.middleware';
 import { createAuthRouter } from './routes/auth.routes';
+import { createUsersRouter } from './routes/users.routes';
 import { AuthService, defaultAuthService } from './services/auth.service';
 
 export interface CreateAppOptions {
@@ -53,6 +54,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Secure by default: everything mounted below this line requires a valid JWT
   // and runs inside the tenant context taken from that JWT.
   apiV1.use(authenticate, tenantMiddleware);
+
+  apiV1.use('/users', createUsersRouter());
 
   if (options.mountExtraRoutes) {
     options.mountExtraRoutes(apiV1);

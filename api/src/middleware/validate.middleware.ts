@@ -29,3 +29,18 @@ export function validateBody<TSchema extends ZodType>(schema: TSchema): RequestH
     next();
   };
 }
+/**
+ * Validates req.query. The parsed (coerced, defaulted) result is stored on
+ * res.locals.query; controllers read it from there.
+ */
+export function validateQuery<TSchema extends ZodType>(schema: TSchema): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.query);
+    if (!result.success) {
+      next(new ValidationError('Invalid query parameters', formatZodIssues(result.error.issues)));
+      return;
+    }
+    res.locals.query = result.data;
+    next();
+  };
+}
