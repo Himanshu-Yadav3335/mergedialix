@@ -47,12 +47,31 @@ function parsePort(envKey: string, defaultValue: number): number {
   return port;
 }
 
+const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+function parseLogLevel(envKey: string, defaultValue: LogLevel): LogLevel {
+  const raw = process.env[envKey];
+  if (raw === undefined || raw.trim() === '') {
+    return defaultValue;
+  }
+  const normalized = raw.trim().toLowerCase();
+  const match = LOG_LEVELS.find((level) => level === normalized);
+  if (!match) {
+    throw new Error(
+      `Invalid log level for environment variable: ${envKey} (allowed: ${LOG_LEVELS.join(', ')})`,
+    );
+  }
+  return match;
+}
+
 export const env = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   IS_PRODUCTION: isProduction,
   IS_TEST: isTest,
   PORT: parsePort('PORT', 4000),
   TRUST_PROXY_HOPS: parseNonNegativeInt('TRUST_PROXY_HOPS', 0),
+  LOG_LEVEL: parseLogLevel('LOG_LEVEL', isTest ? 'silent' : 'info'),
   MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/mergedialix?replicaSet=rs0',
   JWT_ACCESS_SECRET: requireSecret(
     'JWT_ACCESS_SECRET',

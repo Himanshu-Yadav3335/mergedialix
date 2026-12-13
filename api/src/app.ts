@@ -1,9 +1,12 @@
 import cors from 'cors';
 import express, { type Express, type Router } from 'express';
 import helmet from 'helmet';
+import type { Logger } from 'pino';
 import { env } from './config/env';
+import { createAccessLogMiddleware } from './middleware/access-log.middleware';
 import { authenticate } from './middleware/auth.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
+import { requestIdMiddleware } from './middleware/request-id.middleware';
 import { tenantMiddleware } from './middleware/tenant.middleware';
 import { createAuthRouter } from './routes/auth.routes';
 import { createUsersRouter } from './routes/users.routes';
@@ -19,6 +22,8 @@ export interface CreateAppOptions {
   /** Mounted AFTER the guard: every route here already has authenticate + tenant context. */
   mountExtraRoutes?: (apiV1: Router) => void;
   trustProxyHops?: number;
+  /** Logger for the access log. Defaults to the shared application logger. */
+  logger?: Logger;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -29,11 +34,16 @@ export function createApp(options: CreateAppOptions = {}): Express {
     app.set('trust proxy', trustProxyHops);
   }
 
+  // First, so every later middleware, route and log line runs inside the request context.
+  app.use(requestIdMiddleware);
+  app.use(createAccessLogMiddleware(options.logger));
+
   app.use(helmet());
   app.use(
     cors({
       origin: env.CORS_ORIGIN,
       credentials: true,
+      exposedHeaders: ['X-Request-Id'],
     }),
   );
   app.use(express.json({ limit: '100kb' }));

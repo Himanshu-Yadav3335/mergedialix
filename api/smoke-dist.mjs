@@ -53,6 +53,17 @@ async function waitForHealth(url, child, timeoutMs) {
   throw new Error('server did not answer /health in time');
 }
 
+async function waitForOutput(output, needle, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (output.join('').includes(needle)) {
+      return;
+    }
+    await sleep(100);
+  }
+  throw new Error('expected log line did not appear in server output');
+}
+
 async function main() {
   if (!fs.existsSync(serverFile)) {
     console.error('SMOKE FAILED: dist/server.js not found. Run "npm run build -w api" first.');
@@ -68,6 +79,8 @@ async function main() {
       replSet: { count: 1, storageEngine: 'wiredTiger' },
     });
     const port = await getFreePort();
+    const jwtSecret = crypto.randomBytes(32).toString('hex');
+    const otpSecret = crypto.randomBytes(32).toString('hex');
 
     child = spawn(process.execPath, ['--enable-source-maps', serverFile], {
       cwd: os.tmpdir(), // so dotenv never finds a real api/.env
@@ -76,8 +89,8 @@ async function main() {
         NODE_ENV: 'production',
         PORT: String(port),
         MONGODB_URI: replSet.getUri(),
-        JWT_ACCESS_SECRET: crypto.randomBytes(32).toString('hex'),
-        OTP_SECRET: crypto.randomBytes(32).toString('hex'),
+        JWT_ACCESS_SECRET: jwtSecret,
+        OTP_SECRET: otpSecret,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -95,8 +108,33 @@ async function main() {
     if (guarded.status !== 401) {
       throw new Error(`expected 401 from /api/v1/users without a token, got ${guarded.status}`);
     }
+    const generatedId = guarded.headers.get('x-request-id');
+    if (!generatedId || generatedId.length < 8) {
+      throw new Error('response has no X-Request-Id header');
+    }
 
-    console.log('SMOKE OK: built server booted, /health is ok, /api/v1/users is guarded (401).');
+    const tracedId = 'smoke-trace-0001';
+    const traced = await fetch(`${base}/api/v1/users?phone=%2B919876543210`, {
+      headers: { 'X-Request-Id': tracedId },
+    });
+    if (traced.headers.get('x-request-id') !== tracedId) {
+      throw new Error('a safe incoming X-Request-Id was not echoed back');
+    }
+    await waitForOutput(output, `"requestId":"${tracedId}"`, 5000);
+
+    const logs = output.join('');
+    if (!logs.includes('"event":"http_request"')) {
+      throw new Error('no access log line found in server output');
+    }
+    for (const sensitive of [jwtSecret, otpSecret, '919876543210']) {
+      if (logs.includes(sensitive)) {
+        throw new Error('a sensitive value was found in the server logs');
+      }
+    }
+
+    console.log(
+      'SMOKE OK: built server booted, /health is ok, /api/v1/users is guarded (401), request IDs are echoed and logged, logs are clean.',
+    );
     return 0;
   } catch (error) {
     console.error(`SMOKE FAILED: ${error instanceof Error ? error.message : 'unknown error'}`);
