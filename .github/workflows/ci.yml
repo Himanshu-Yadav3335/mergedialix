@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20.19', '24']
+    env:
+      MONGOMS_DOWNLOAD_DIR: ${{ github.workspace }}/.cache/mongodb-memory-server
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache MongoDB test binary
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.MONGOMS_DOWNLOAD_DIR }}
+          key: mongoms-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            mongoms-${{ runner.os }}-
+
+      - name: Typecheck API
+        run: npm run typecheck -w api
+
+      - name: Typecheck API tests
+        run: npx tsc -p api/tsconfig.test.json
+
+      - name: Run API tests
+        run: npm test -w api
+
+      - name: Build API
+        run: npm run build -w api
+
+      - name: Smoke test built API
+        run: npm run smoke -w api
+
+  audit:
+    name: Audit production dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: npm audit
+        run: npm audit --omit=dev
+
+  web:
+    name: Web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web
+        run: npm run build -w web
+
+  test-guard:
+    name: No removed test lines
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fail if test lines were removed compared to main
+        run: |
+          removed=$(git diff -U0 origin/main...HEAD -- api/tests | grep -E '^-[[:space:]]*(describe|it|test|expect)\b' || true)
+          if [ -n "$removed" ]; then
+            echo "Removed or changed test lines found:"
+            echo "$removed"
+            exit 1
+          fi
+          echo "No test lines removed."
