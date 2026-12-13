@@ -6,7 +6,7 @@ Full requirements live in the PRD (keep a copy at `docs/PRD.md`). When a task sa
 
 ## Stack (fixed, do not change)
 
-- **API:** Node.js 20, Express, TypeScript, Mongoose
+- **API:** Node.js 20.19+, Express, TypeScript, Mongoose
 - **Database:** MongoDB Atlas (replica set)
 - **Dashboard:** Next.js (App Router), TypeScript, Tailwind CSS
 - **Mobile:** Native Android (Kotlin)

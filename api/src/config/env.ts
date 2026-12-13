@@ -30,11 +30,28 @@ function parseNonNegativeInt(envKey: string, defaultValue: number): number {
   return Number(trimmed);
 }
 
+function parsePort(envKey: string, defaultValue: number): number {
+  const raw = process.env[envKey];
+  if (raw === undefined || raw.trim() === '') {
+    return defaultValue;
+  }
+  const trimmed = raw.trim();
+  // Digits only: rejects '-1', '80.5', '1e3', '3000abc' and similar.
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`Invalid port for environment variable: ${envKey} (must be an integer from 1 to 65535)`);
+  }
+  const port = Number(trimmed);
+  if (port < 1 || port > 65535) {
+    throw new Error(`Invalid port for environment variable: ${envKey} (must be an integer from 1 to 65535)`);
+  }
+  return port;
+}
+
 export const env = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   IS_PRODUCTION: isProduction,
   IS_TEST: isTest,
-  PORT: Number(process.env.PORT ?? 4000),
+  PORT: parsePort('PORT', 4000),
   TRUST_PROXY_HOPS: parseNonNegativeInt('TRUST_PROXY_HOPS', 0),
   MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/mergedialix?replicaSet=rs0',
   JWT_ACCESS_SECRET: requireSecret(

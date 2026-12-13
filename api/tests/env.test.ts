@@ -78,4 +78,45 @@ describe('Environment configuration (env.ts)', () => {
     process.env.TRUST_PROXY_HOPS = 'abc';
     expect(() => loadEnvModule()).toThrow(/TRUST_PROXY_HOPS/);
   });
+
+  it('defaults PORT to 4000 when it is unset or blank', () => {
+    process.env.NODE_ENV = 'test';
+
+    delete process.env.PORT;
+    expect(loadEnvModule().env.PORT).toBe(4000);
+
+    process.env.PORT = '';
+    expect(loadEnvModule().env.PORT).toBe(4000);
+
+    process.env.PORT = '   ';
+    expect(loadEnvModule().env.PORT).toBe(4000);
+  });
+
+  it('accepts a valid PORT from 1 to 65535 and trims whitespace', () => {
+    process.env.NODE_ENV = 'test';
+
+    process.env.PORT = '8080';
+    expect(loadEnvModule().env.PORT).toBe(8080);
+
+    process.env.PORT = ' 3001 ';
+    expect(loadEnvModule().env.PORT).toBe(3001);
+
+    process.env.PORT = '1';
+    expect(loadEnvModule().env.PORT).toBe(1);
+
+    process.env.PORT = '65535';
+    expect(loadEnvModule().env.PORT).toBe(65535);
+  });
+
+  it('rejects an invalid PORT with an error that names PORT but not its value', () => {
+    process.env.NODE_ENV = 'test';
+
+    for (const bad of ['0', '65536', '99999', '-1', 'abc', '3000abc', '80.5', '1e3']) {
+      process.env.PORT = bad;
+      expect(() => loadEnvModule()).toThrow(/PORT/);
+    }
+
+    process.env.PORT = 'secret-looking-value';
+    expect(() => loadEnvModule()).not.toThrow(/secret-looking-value/);
+  });
 });
