@@ -3,11 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "commonjs",
-  "scripts": {
+   "scripts": {
     "dev": "tsx src/server.ts",
+    "build": "node build.mjs",
+    "start": "node --enable-source-maps dist/server.js",
+    "smoke": "node smoke-dist.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest --runInBand",
-    "seed": "tsx src/scripts/seed.ts"
+    "seed": "tsx src/scripts/seed.ts",
+    "seed:prod": "node --enable-source-maps dist/scripts/seed.js"
   },
   "dependencies": {
     "@mergedialix/shared": "*",
