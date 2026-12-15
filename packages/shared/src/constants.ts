@@ -10,5 +10,13 @@ export const TASK_STATUSES = ['pending', 'completed', 'cancelled'] as const;
 export const taskStatusSchema = z.enum(TASK_STATUSES);
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
 export const MAX_EXCLUDED_NUMBERS = 500;
-export const AUDIT_ACTIONS = ['user.create', 'user.update', 'user.deactivate'] as const;
+export const AUDIT_ACTIONS = [
+  'user.create',
+  'user.update',
+  'user.deactivate',
+  'lead.create',
+  'lead.update',
+  'lead.delete',
+  'lead.assign',
+] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

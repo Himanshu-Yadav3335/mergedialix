@@ -11,6 +11,9 @@ import { tenantMiddleware } from './middleware/tenant.middleware';
 import { createAuthRouter } from './routes/auth.routes';
 import { createUsersRouter } from './routes/users.routes';
 import { AuthService, defaultAuthService } from './services/auth.service';
+import { createLeadsRouter } from './routes/leads.routes';
+
+
 
 export interface CreateAppOptions {
   authService?: AuthService;
@@ -66,6 +69,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   apiV1.use(authenticate, tenantMiddleware);
 
   apiV1.use('/users', createUsersRouter());
+  apiV1.use('/leads', createLeadsRouter());
 
   if (options.mountExtraRoutes) {
     options.mountExtraRoutes(apiV1);
