@@ -9,6 +9,7 @@ import type {
 } from '@mergedialix/shared';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../errors/app-error';
 import { LeadModel, type LeadDocument } from '../models/lead.model';
+import { LeadNoteModel } from '../models/lead-note.model';
 import { LeadStatusModel } from '../models/lead-status.model';
 import { UserModel } from '../models/user.model';
 import { writeAuditLog } from './audit-log.service';
@@ -281,10 +282,11 @@ export class LeadsService {
     }
   }
 
-  /** Deletes the lead and writes the audit entry in one transaction. Route allows manager/admin. */
+  /** Deletes the lead, its notes, and writes the audit entry in one transaction. Route allows manager/admin. */
   async remove(auth: ScopeAuth, id: string): Promise<void> {
     await mongoose.connection.transaction(async (session) => {
       const lead = await this.findScopedLead(auth, id, session);
+      await LeadNoteModel.deleteMany({ leadId: lead._id }, { session }).exec();
       await LeadModel.deleteOne({ _id: lead._id }, { session }).exec();
       await writeAuditLog(
         { actorId: auth.userId, action: 'lead.delete', entity: 'Lead', entityId: lead._id },
