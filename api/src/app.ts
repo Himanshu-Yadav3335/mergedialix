@@ -15,6 +15,7 @@ import { createLeadsRouter } from './routes/leads.routes';
 import { createLeadNotesRouter } from './routes/lead-notes.routes';
 import { createTasksRouter } from './routes/tasks.routes';
 import { createLeadStatusesRouter } from './routes/lead-statuses.routes';
+import { createCallsRouter, createExcludedNumbersRouter } from './routes/calls.routes';
 
 
 
@@ -71,7 +72,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // and runs inside the tenant context taken from that JWT.
   apiV1.use(authenticate, tenantMiddleware);
 
+  apiV1.use('/users/me/excluded-numbers', createExcludedNumbersRouter());
   apiV1.use('/users', createUsersRouter());
+  apiV1.use('/calls', createCallsRouter());
   apiV1.use('/leads', createLeadsRouter());
   apiV1.use('/leads/:id/notes', createLeadNotesRouter());
   apiV1.use('/tasks', createTasksRouter());

@@ -8,6 +8,7 @@ import type {
   UpdateLeadInput,
 } from '@mergedialix/shared';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../errors/app-error';
+import { CallModel } from '../models/call.model';
 import { LeadModel, type LeadDocument } from '../models/lead.model';
 import { LeadNoteModel } from '../models/lead-note.model';
 import { TaskModel } from '../models/task.model';
@@ -289,6 +290,8 @@ export class LeadsService {
       const lead = await this.findScopedLead(auth, id, session);
       await LeadNoteModel.deleteMany({ leadId: lead._id }, { session }).exec();
       await TaskModel.deleteMany({ leadId: lead._id }, { session }).exec();
+      // Call history stays; only the link to the deleted lead is removed.
+      await CallModel.updateMany({ leadId: lead._id }, { $unset: { leadId: 1 } }, { session }).exec();
       await LeadModel.deleteOne({ _id: lead._id }, { session }).exec();
       await writeAuditLog(
         { actorId: auth.userId, action: 'lead.delete', entity: 'Lead', entityId: lead._id },
