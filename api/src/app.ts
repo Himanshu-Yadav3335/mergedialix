@@ -13,6 +13,7 @@ import { createUsersRouter } from './routes/users.routes';
 import { AuthService, defaultAuthService } from './services/auth.service';
 import { createLeadsRouter } from './routes/leads.routes';
 import { createLeadNotesRouter } from './routes/lead-notes.routes';
+import { createTasksRouter } from './routes/tasks.routes';
 
 
 
@@ -72,6 +73,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   apiV1.use('/users', createUsersRouter());
   apiV1.use('/leads', createLeadsRouter());
   apiV1.use('/leads/:id/notes', createLeadNotesRouter());
+  apiV1.use('/tasks', createTasksRouter());
 
   if (options.mountExtraRoutes) {
     options.mountExtraRoutes(apiV1);
