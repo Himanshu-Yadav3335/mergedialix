@@ -113,7 +113,9 @@ export default function LeadsPage() {
           <tbody>
             {leads.map((lead) => (
               <tr key={lead.id} className="border-b border-slate-100">
-                <td className="px-3 py-2">{lead.name}</td>
+                <td className="px-3 py-2">
+                  <Link href={`/dashboard/leads/${lead.id}`} className="text-blue-600 hover:underline">{lead.name}</Link>
+                </td>
                 <td className="px-3 py-2">{lead.phone}</td>
                 <td className="px-3 py-2">{statusName(lead.statusId)}</td>
                 <td className="px-3 py-2">{ownerName(lead.ownerId)}</td>

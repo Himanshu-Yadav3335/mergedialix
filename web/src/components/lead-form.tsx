@@ -53,11 +53,11 @@ export function LeadForm({ lead }: Readonly<{ lead?: LeadResponse }>) {
       ...(lead ? {} : { ownerId: values.ownerId || undefined }),
     };
     try {
-      await apiFetch(lead ? `/leads/${lead.id}` : '/leads', {
+      const saved = await apiFetch<LeadResponse>(lead ? `/leads/${lead.id}` : '/leads', {
         method: lead ? 'PATCH' : 'POST',
         body: JSON.stringify(body),
       });
-      router.push('/dashboard/leads');
+      router.push(`/dashboard/leads/${saved.id}`);
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -99,7 +99,7 @@ export function LeadForm({ lead }: Readonly<{ lead?: LeadResponse }>) {
         <button type="submit" disabled={busy} className={buttonClass}>
           {busy ? 'Saving…' : 'Save'}
         </button>
-        <Link href="/dashboard/leads" className="text-sm text-blue-600">Cancel</Link>
+        <Link href={lead ? `/dashboard/leads/${lead.id}` : '/dashboard/leads'} className="text-sm text-blue-600">Cancel</Link>
       </div>
     </form>
   );
