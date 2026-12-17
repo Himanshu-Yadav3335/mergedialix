@@ -10,6 +10,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public code?: string,
+    public details?: unknown,
   ) {
     super(message);
   }
@@ -29,7 +31,9 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
 async function read<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.message ?? 'Something went wrong');
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.message ?? 'Something went wrong', data?.code, data?.details);
+  }
   return data as T;
 }
 

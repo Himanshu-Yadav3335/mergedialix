@@ -1,9 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { AuthUserSummary } from '@mergedialix/shared';
 import { logout, refreshSession } from '@/lib/api';
+import { UserContext } from '@/lib/user-context';
 
 /** Protects every page under /dashboard. The API still enforces access on each request. */
 export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -29,9 +31,16 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   if (!user) return <p className="p-6 text-sm text-slate-600">Loading…</p>;
 
   return (
-    <>
+    <UserContext.Provider value={user}>
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
-        <span className="font-semibold">Mergedialix</span>
+        <nav className="flex items-center gap-4">
+          <Link href="/dashboard" className="font-semibold">
+            Mergedialix
+          </Link>
+          <Link href="/dashboard/leads" className="text-sm text-blue-600 hover:underline">
+            Leads
+          </Link>
+        </nav>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-slate-600">
             {user.name} ({user.role})
@@ -42,6 +51,6 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 py-8">{children}</main>
-    </>
+    </UserContext.Provider>
   );
 }
