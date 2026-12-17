@@ -70,6 +70,7 @@ export const assignLeadSchema = z.strictObject({
 
 // Note: in a URL, send the phone filter as %2B91... (a raw "+" decodes to a space).
 export const listLeadsQuerySchema = z.strictObject({
+  name: leadNameSchema.refine(name => !name.includes('\0'), 'Invalid search text').optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: objectIdString.optional(),
   statusId: objectIdString.optional(),

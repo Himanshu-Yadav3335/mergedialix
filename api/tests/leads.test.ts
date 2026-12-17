@@ -301,6 +301,40 @@ describe('Step 3: Leads API', () => {
       expect(names(res)).toEqual(['Lead B']);
     });
 
+    it('searches partial names within role and tenant scope', async () => {
+      for (const [user, expected] of [
+        [s.repA1, ['Lead Rep1']],
+        [s.managerA, ['Lead Rep1', 'Lead Rep2']],
+        [s.adminA, ['Lead Rep1', 'Lead Rep2', 'Lead Rep3']],
+      ] as const) {
+        const res = await call('get', BASE, user).query({ name: '  D rE  ' }).expect(200);
+        expect(names(res)).toEqual(expected);
+      }
+      const other = await call('get', BASE, s.adminB).query({ name: 'Lead' }).expect(200);
+      expect(names(other)).toEqual(['Lead B']);
+    });
+
+    it('treats special characters as text and rejects invalid search strings', async () => {
+      await makeLead(s.companyAId, s.repA1, s.statusA1, 'A+B [Sales].*', '+919876510195');
+      for (const name of ['a+b [', '.*']) {
+        const res = await call('get', BASE, s.repA1).query({ name }).expect(200);
+        expect(names(res)).toEqual(['A+B [Sales].*']);
+      }
+      for (const name of ['   ', 'x'.repeat(121), '\0']) {
+        await call('get', BASE, s.repA1).query({ name }).expect(400);
+      }
+    });
+
+    it('combines name and status across cursor pages', async () => {
+      const query = { name: 'rep', statusId: idOf(s.statusA1), limit: 1 };
+      const first = await call('get', BASE, s.adminA).query(query).expect(200);
+      expect(names(first)).toEqual(['Lead Rep2']);
+      const last = await call('get', BASE, s.adminA)
+        .query({ ...query, cursor: first.body.nextCursor }).expect(200);
+      expect(names(last)).toEqual(['Lead Rep3']);
+      expect(last.body.nextCursor).toBeNull();
+    });
+
     it('filters by statusId, source, tag and exact phone', async () => {
       const byStatus = await call('get', `${BASE}?statusId=${idOf(s.statusA2)}`, s.adminA);
       expect(names(byStatus)).toEqual(['Lead Rep1']);

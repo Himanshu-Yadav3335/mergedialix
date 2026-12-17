@@ -184,6 +184,11 @@ export class LeadsService {
     const scope = await buildOwnerScopeFilter(auth, 'ownerId');
 
     const conditions: Array<Record<string, unknown>> = [scope];
+    if (query.name) {
+      // Search for literal text, including punctuation in company names.
+      const literal = query.name.replace(/[.*+?^${}()[\]\\]/g, '\\$&');
+      conditions.push({ name: { $regex: literal, $options: 'i' } });
+    }
     if (query.cursor) {
       conditions.push({ _id: { $gt: new Types.ObjectId(query.cursor) } });
     }
