@@ -1,0 +1,251 @@
+package com.mergedialix.mobile
+
+import android.app.AlertDialog
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
+import android.widget.Toast
+import java.io.IOException
+import java.util.concurrent.Executors
+
+class CrmApplication : Application() {
+    val api = CrmApi()
+    val session by lazy { Session(api, TokenVault(this)) }
+    val worker = Executors.newSingleThreadExecutor()
+}
+
+class MainActivity : Screen() {
+    private val crm get() = application as CrmApplication
+    private var busy = false
+    private var back: (() -> Unit)? = null
+    private var statuses = emptyMap<String, String>()
+    private var search = ""
+    private var page = LeadPage(emptyList(), null)
+    private var listPosition = 0
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) { navigateBack() }
+        }
+        header()
+        load("", initial = true)
+    }
+
+    @Deprecated("Back handling for Android 10–12")
+    override fun onBackPressed() = navigateBack()
+
+    private fun navigateBack() {
+        if (back == null) finish() else if (!busy) back?.invoke()
+    }
+
+    private fun message(error: Throwable) = when (error) {
+        is ApiFailure -> error.message ?: "Request failed."
+        is IOException -> "Cannot reach the server. Check your connection and try again."
+        else -> "Could not complete this action. Please try again."
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    private fun <T> run(
+        work: () -> T,
+        failure: (String) -> Unit = ::toast,
+        success: (T) -> Unit
+    ) {
+        if (busy) return
+        busy = true
+        loading(true)
+        crm.worker.execute {
+            val result = runCatching(work)
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                busy = false
+                loading(false)
+                result.fold(success) { error ->
+                    if (error is SignedOut) signIn() else failure(message(error))
+                }
+            }
+        }
+    }
+
+    private fun signIn(phoneMode: Boolean = false, sentTo: String? = null) {
+        statuses = emptyMap()
+        page = LeadPage(emptyList(), null)
+        search = ""
+        back = if (phoneMode) ({ signIn() }) else null
+        header()
+        content.label(if (sentTo == null) "Welcome back" else "Verify your number", 29, ink, true, 46)
+        content.label(if (sentTo == null) "Sign in to your sales workspace." else
+            "Enter the six-digit code for your registered phone.", 15, muted, gap = 8)
+        val form = content.card(24)
+        val code = sentTo != null
+        form.label(if (code) "Verification code" else if (phoneMode) "Mobile number" else "Email address", bold = true)
+        val first = when {
+            code -> form.input("6-digit code", InputType.TYPE_CLASS_NUMBER)
+            phoneMode -> form.input("Include country code", InputType.TYPE_CLASS_PHONE)
+            else -> form.input("you@company.com", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        }
+        first.filters = arrayOf(InputFilter.LengthFilter(if (code) 6 else if (phoneMode) 25 else 254))
+        val password = if (phoneMode) null else {
+            form.label("Password", bold = true, gap = 17)
+            form.input("Enter your password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                .apply { filters = arrayOf(InputFilter.LengthFilter(128)) }
+        }
+        val submit = form.action(when {
+            code -> "Verify and sign in"
+            phoneMode -> "Request code"
+            else -> "Sign in"
+        }, primary = true, gap = 22) {
+            val value = first.text.toString().trim()
+            val secret = password?.text?.toString().orEmpty()
+            when {
+                value.isBlank() -> first.error = "Required"
+                code && !Regex("[0-9]{6}").matches(value) -> first.error = "Enter six digits"
+                !phoneMode && secret.isEmpty() -> password?.error = "Enter your password"
+                sentTo != null -> run({ crm.session.verifyOtp(sentTo, value) }) { load("", initial = true) }
+                phoneMode -> run({ crm.session.requestOtp(value) }) { signIn(true, value) }
+                else -> run({ crm.session.login(value, secret) }) { load("", initial = true) }
+            }
+        }
+        (password ?: first).apply {
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, _, _ -> submit.performClick() }
+        }
+        if (code) form.action("Change number or resend", gap = 8) { signIn(true) }
+        content.action(if (phoneMode) "Use email and password" else "Sign in with a phone code", gap = 14) {
+            signIn(!phoneMode)
+        }
+        if (BuildConfig.API_URL.startsWith("http:")) {
+            content.label("Local preview · Sample accounts only", 12, muted, gap = 20).gravity = Gravity.CENTER
+        }
+    }
+
+    private fun logout() {
+        run({ crm.session.logout() }, {
+            signIn()
+            toast("Signed out locally. Server sign-out could not be confirmed.")
+        }) { signIn() }
+    }
+
+    private fun load(term: String, after: String? = null, initial: Boolean = false) {
+        val offset = if (after == null) 0 else scroll.scrollY
+        run({
+            crm.session.authorized { token ->
+                val data = crm.api.leads(token, term, after)
+                val names = if (after == null) crm.api.statuses(token) else statuses
+                data to names
+            }
+        }, { error ->
+            if (!initial) toast(error) else {
+                header()
+                content.label("Unable to load leads", 24, ink, true, 36)
+                content.label(error, 15, muted, gap = 10)
+                content.action("Retry", true, 18) { load("", initial = true) }
+                content.action("Sign out", gap = 12) { logout() }
+            }
+        }) { (data, names) ->
+            statuses = names
+            search = term
+            page = if (after == null) data else LeadPage((page.items + data.items).distinctBy { it.id }, data.cursor)
+            listPosition = offset
+            showList()
+        }
+    }
+
+    private fun showList() {
+        back = null
+        header().action("Sign out") {
+            AlertDialog.Builder(this).setTitle("Sign out of Mergedialix?")
+                .setNegativeButton("Cancel", null).setPositiveButton("Sign out") { _, _ -> logout() }.show()
+        }
+        content.label("Leads", 29, ink, true, 26)
+        val controls = content.row(14)
+        val field = controls.input("Name or full phone", InputType.TYPE_CLASS_TEXT, gap = 0, weight = 1f)
+        field.filters = arrayOf(InputFilter.LengthFilter(120))
+        field.setText(search)
+        field.imeOptions = EditorInfo.IME_ACTION_SEARCH
+        field.setOnEditorActionListener { _, _, _ -> load(field.text.toString().trim()); true }
+        controls.action("Search", true, 8) { load(field.text.toString().trim()) }
+        val info = content.row(12)
+        info.label(if (page.cursor == null) "${page.items.size} results" else "${page.items.size} loaded",
+            13, muted, weight = 1f)
+        if (search.isNotEmpty()) info.action("Clear") { load("") }
+        else info.action("Refresh") { load("") }
+        if (page.items.isEmpty()) {
+            val card = content.card()
+            card.label(when {
+                page.cursor != null -> "No matches so far"
+                search.isEmpty() -> "No leads yet"
+                else -> "No matches"
+            }, 18, ink, true)
+            card.label(when {
+                page.cursor != null -> "Load more to search the next page."
+                search.isEmpty() -> "Leads assigned to you will appear here."
+                else -> "Try a different name or a full phone number."
+            }, 14, muted, gap = 6)
+        }
+        page.items.forEach { item ->
+            val card = content.card()
+            val title = card.row()
+            title.label(item.name, 18, ink, true, weight = 1f)
+            title.label("›", 24, blue, gap = 10)
+            card.label(item.phone, 15, muted, gap = 3)
+            val footer = card.row(12)
+            footer.label(statuses[item.statusId] ?: "Unknown", 12, blue, true).apply {
+                background = panel(tint, radius = 16)
+                setPadding(dp(11), dp(6), dp(11), dp(6))
+            }
+            if (item.source.isNotBlank()) footer.label(item.source, 13, muted, gap = 10, weight = 1f)
+            card.isFocusable = true
+            card.setOnClickListener {
+                listPosition = scroll.scrollY
+                run({ crm.session.authorized { crm.api.detail(it, item.id) } }) { detail(it) }
+            }
+        }
+        page.cursor?.let { cursor ->
+            content.action("Load more", gap = 16) { load(search, cursor) }
+        }
+        scroll.post { scroll.scrollTo(0, listPosition) }
+    }
+
+    private fun detail(item: Lead) {
+        back = ::showList
+        header()
+        content.action("‹  Back to leads", gap = 22) { showList() }
+        content.label(item.name, 26, ink, true, 24)
+        content.label(statuses[item.statusId] ?: "Unknown status", 14, blue, true, 4)
+        val card = content.card(20)
+        card.label("Primary phone", 13, muted)
+        card.label(item.phone, 21, ink, true, 6)
+        card.action("Open dialler", true, 16) { dial(item.phone) }
+        if (item.alternate.isNotBlank()) {
+            card.action("Dial " + item.alternate, gap = 10) { dial(item.alternate) }
+        }
+        val fields = content.card()
+        fields.value("Email", item.email)
+        fields.value("Source", item.source)
+        fields.value("Tags", item.tags.joinToString(" · "))
+    }
+
+    private fun LinearLayout.value(title: String, text: String) {
+        label(title, 13, muted, gap = if (childCount == 0) 0 else 16)
+        label(text.ifBlank { "—" }, 16, ink, true, 3)
+    }
+
+    private fun dial(number: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+        } catch (_: ActivityNotFoundException) {
+            toast("No dialler is available on this device.")
+        }
+    }
+}
