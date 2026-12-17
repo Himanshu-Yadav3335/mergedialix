@@ -7,6 +7,8 @@ import { createApp } from '../src/app';
 import { env } from '../src/config/env';
 import { runWithTenant } from '../src/db/tenant-context';
 import { AuditLogModel } from '../src/models/audit-log.model';
+import { CallModel } from '../src/models/call.model';
+import { TaskModel } from '../src/models/task.model';
 import { CompanyModel } from '../src/models/company.model';
 import { LeadModel } from '../src/models/lead.model';
 import { LeadStatusModel } from '../src/models/lead-status.model';
@@ -104,6 +106,60 @@ interface Seed {
 describe('Step 3: Leads API', () => {
   let app: ReturnType<typeof createApp>;
   let s: Seed;
+
+  it('protects timeline access and rejects invalid pagination or tenant overrides', async () => {
+    const path = BASE + '/' + s.leadRep1._id + '/timeline';
+    await call('get', path).expect(401);
+    await call('get', path, s.adminB).expect(404);
+    await call('get', path, s.repA3).expect(404);
+    await call('get', path, s.repA1).query({ cursor: 'bad' }).expect(400);
+    await call('get', path, s.adminA).query({ companyId: s.companyBId }).expect(400);
+    await call('get', path, s.managerA).expect(200, { items: [], nextCursor: null });
+  });
+
+  it('pages activity newest first, including only genuine status changes', async () => {
+    const leadId = s.leadRep1._id;
+    const path = BASE + '/' + leadId;
+    await runWithTenant(s.companyAId, async () => {
+      await CallModel.create({
+        repId: s.repA1._id, leadId, direction: 'outgoing', startedAt: new Date(0),
+        phone: s.leadRep1.phone, durationSeconds: 45, deviceCallId: 'test-1',
+      });
+      await TaskModel.create({ leadId, title: 'Check in', assignedTo: s.repA1._id, dueAt: new Date() });
+    });
+    await call('post', path + '/notes', s.repA1).send({ body: 'Interested' }).expect(201);
+    const statusId = String(s.statusA1._id);
+    await call('patch', path, s.repA1).send({ statusId }).expect(200);
+    await call('patch', path, s.repA1).send({ statusId, name: 'Edited lead' }).expect(200);
+    const first = await call('get', path + '/timeline', s.repA1).query({ limit: 2 }).expect(200);
+    expect(first.body.items).toMatchObject([
+      { kind: 'status', from: String(s.statusA2._id), to: statusId },
+      { kind: 'note', body: 'Interested' },
+    ]);
+    const second = await call('get', path + '/timeline', s.repA1)
+      .query({ limit: 2, cursor: first.body.nextCursor }).expect(200);
+    expect(second.body.items).toMatchObject([
+      { kind: 'task', title: 'Check in', status: 'pending' },
+      { kind: 'call', durationSeconds: 45 },
+    ]);
+    expect(second.body.nextCursor).toBeNull();
+  });
+
+  it('keeps calls and tasks owned outside the team private on a visible lead', async () => {
+    const leadId = s.leadRep1._id;
+    await runWithTenant(s.companyAId, async () => {
+      await CallModel.create({
+        leadId, repId: s.repA3._id, direction: 'incoming', durationSeconds: 10,
+        startedAt: new Date(), deviceCallId: 'private', phone: s.leadRep1.phone,
+      });
+      await TaskModel.create({ leadId, title: 'Private', assignedTo: s.repA3._id, dueAt: new Date() });
+    });
+    const path = BASE + '/' + leadId + '/timeline';
+    await call('get', path, s.managerA).expect(200, { items: [], nextCursor: null });
+    await call('get', path, s.repA1).expect(200, { items: [], nextCursor: null });
+    const all = await call('get', path, s.adminA).expect(200);
+    expect(all.body.items).toHaveLength(2);
+  });
 
   function call(method: 'get' | 'post' | 'patch' | 'delete', url: string, user?: TestUser) {
     const req = request(app)[method](url);

@@ -3,6 +3,8 @@ import { tenantPlugin } from '../plugins/tenant.plugin';
 
 const auditLogSchema = new Schema(
   {
+    fromStatusId: { type: Schema.Types.ObjectId, ref: 'LeadStatus' },
+    toStatusId: { type: Schema.Types.ObjectId, ref: 'LeadStatus' },
     companyId: {
       type: Schema.Types.ObjectId,
       ref: 'Company',
@@ -36,6 +38,7 @@ const auditLogSchema = new Schema(
 auditLogSchema.plugin(tenantPlugin);
 
 auditLogSchema.index({ companyId: 1, createdAt: -1 });
+auditLogSchema.index({ companyId: 1, entityId: 1, createdAt: -1, _id: -1 });
 
 export type AuditLog = InferSchemaType<typeof auditLogSchema>;
 export type AuditLogDocument = HydratedDocument<AuditLog>;

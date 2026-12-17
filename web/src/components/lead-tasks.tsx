@@ -15,7 +15,9 @@ function toLocalInput(iso: string): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-export function LeadTasks({ leadId, users }: Readonly<{ leadId: string; users: UserResponse[] }>) {
+export function LeadTasks({ leadId, users, onChange }: Readonly<{
+  leadId: string; users: UserResponse[]; onChange: () => void;
+}>) {
   const user = useUser();
   const tasks = usePaged<TaskResponse>(`/tasks?leadId=${leadId}&limit=20`);
   const [values, setValues] = useState(EMPTY);
@@ -44,6 +46,7 @@ export function LeadTasks({ leadId, users }: Readonly<{ leadId: string; users: U
     try {
       await apiFetch(path, { method, body: body && JSON.stringify(body) });
       ok = true;
+      onChange();
       await tasks.reload();
     } catch (err) {
       setError(errorText(err));

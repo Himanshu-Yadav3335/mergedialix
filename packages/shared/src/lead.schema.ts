@@ -3,6 +3,19 @@ import { e164PhoneSchema } from './auth.schema';
 
 export const MAX_LEAD_TAGS = 20;
 
+export const timelineQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z.string().max(60).regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z_[a-f0-9]{24}$/)
+    .refine(value => z.iso.datetime().safeParse(value.slice(0, 24)).success).optional(),
+});
+export type TimelineQuery = z.infer<typeof timelineQuerySchema>;
+export type TimelineEvent = { id: string; at: string } & (
+  | { kind: 'note'; body: string }
+  | { kind: 'task'; title: string; status: string; dueAt: string }
+  | { kind: 'call'; direction: string; durationSeconds: number; note?: string }
+  | { kind: 'status'; from: string; to: string }
+);
+
 const objectIdString = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
 
 const emailSchema = z

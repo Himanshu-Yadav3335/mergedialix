@@ -7,7 +7,9 @@ import { buttonClass, errorText, inputClass } from '@/lib/leads';
 import { usePaged } from '@/lib/paged';
 import { useUser } from '@/lib/user-context';
 
-export function LeadNotes({ leadId, users }: Readonly<{ leadId: string; users: UserResponse[] }>) {
+export function LeadNotes({ leadId, users, onChange }: Readonly<{
+  leadId: string; users: UserResponse[]; onChange: () => void;
+}>) {
   const user = useUser();
   const notes = usePaged<LeadNoteResponse>(`/leads/${leadId}/notes?limit=20`);
   const [body, setBody] = useState('');
@@ -24,6 +26,7 @@ export function LeadNotes({ leadId, users }: Readonly<{ leadId: string; users: U
     try {
       await apiFetch(`/leads/${leadId}/notes`, { method: 'POST', body: JSON.stringify({ body }) });
       setBody('');
+      onChange();
       await notes.reload();
     } catch (err) {
       setError(errorText(err));

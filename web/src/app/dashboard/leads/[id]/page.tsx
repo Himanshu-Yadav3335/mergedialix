@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { LeadResponse } from '@mergedialix/shared';
 import { LeadNotes } from '@/components/lead-notes';
+import { LeadTimeline } from '@/components/lead-timeline';
 import { LeadTasks } from '@/components/lead-tasks';
 import { apiFetch } from '@/lib/api';
 import { buttonClass, errorText, inputClass, useLeadOptions } from '@/lib/leads';
@@ -17,6 +18,8 @@ export default function LeadDetailPage() {
   const [lead, setLead] = useState<LeadResponse | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refreshTimeline = () => setRevision(value => value + 1);
 
   useEffect(() => {
     apiFetch<LeadResponse>(`/leads/${id}`)
@@ -77,8 +80,9 @@ export default function LeadDetailPage() {
         </label>
       )}
       {(error || optionsError) && <p role="alert" className="mt-2 text-sm text-red-600">{error || optionsError}</p>}
-      <LeadNotes leadId={id} users={users} />
-      <LeadTasks leadId={id} users={users} />
+      <LeadTimeline key={id + ':' + revision} leadId={id} statuses={statuses} />
+      <LeadNotes leadId={id} users={users} onChange={refreshTimeline} />
+      <LeadTasks leadId={id} users={users} onChange={refreshTimeline} />
     </>
   );
 }

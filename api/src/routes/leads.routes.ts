@@ -3,6 +3,7 @@ import {
   assignLeadSchema,
   createLeadSchema,
   listLeadsQuerySchema,
+  timelineQuerySchema,
   updateLeadSchema,
 } from '@mergedialix/shared';
 import { createLeadsController } from '../controllers/leads.controller';
@@ -18,6 +19,7 @@ export function createLeadsRouter(service: LeadsService = defaultLeadsService): 
   router.get('/', validateQuery(listLeadsQuerySchema), controller.list);
   router.post('/', validateBody(createLeadSchema), controller.create);
   router.get('/:id', controller.get);
+  router.get('/:id/timeline', validateQuery(timelineQuerySchema), controller.timeline);
   router.patch('/:id', validateBody(updateLeadSchema), controller.update);
   router.delete('/:id', requireRole('manager', 'admin'), controller.remove);
   router.post(

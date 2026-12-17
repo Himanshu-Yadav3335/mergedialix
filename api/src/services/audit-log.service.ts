@@ -3,6 +3,8 @@ import type { AuditAction } from '@mergedialix/shared';
 import { AuditLogModel } from '../models/audit-log.model';
 
 export interface AuditLogEntry {
+  fromStatusId?: Types.ObjectId;
+  toStatusId?: Types.ObjectId;
   actorId: string | Types.ObjectId;
   action: AuditAction;
   entity: string;
@@ -23,6 +25,8 @@ export async function writeAuditLog(
     [
       {
         actorId: new Types.ObjectId(String(entry.actorId)),
+        fromStatusId: entry.fromStatusId,
+        toStatusId: entry.toStatusId,
         action: entry.action,
         entity: entry.entity,
         entityId: new Types.ObjectId(String(entry.entityId)),

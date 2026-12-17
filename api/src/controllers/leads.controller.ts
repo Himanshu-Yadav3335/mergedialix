@@ -3,9 +3,11 @@ import type {
   AssignLeadInput,
   CreateLeadInput,
   ListLeadsQuery,
+  TimelineQuery,
   UpdateLeadInput,
 } from '@mergedialix/shared';
 import { UnauthorizedError } from '../errors/app-error';
+import { listTimeline } from '../services/lead-timeline.service';
 import { defaultLeadsService, LeadsService } from '../services/leads.service';
 import type { ScopeAuth } from '../services/role-scope.service';
 import { asyncHandler } from '../utils/async-handler';
@@ -19,6 +21,12 @@ function requireAuth(req: Request): ScopeAuth {
 
 export function createLeadsController(service: LeadsService = defaultLeadsService) {
   return {
+    timeline: asyncHandler(async (req: Request, res: Response) => {
+      const auth = requireAuth(req);
+      const lead = await service.get(auth, String(req.params.id));
+      res.json(await listTimeline(auth, lead.id, res.locals.query as TimelineQuery));
+    }),
+
     list: asyncHandler(async (req: Request, res: Response) => {
       const query = res.locals.query as ListLeadsQuery;
       res.status(200).json(await service.list(requireAuth(req), query));

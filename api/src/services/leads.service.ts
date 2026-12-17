@@ -263,6 +263,7 @@ export class LeadsService {
         applyNullable(lead, 'email', input.email);
         applyNullable(lead, 'source', input.source);
         if (input.tags !== undefined) lead.set('tags', input.tags);
+        const fromStatusId = lead.statusId;
         if (input.statusId !== undefined) {
           lead.statusId = await this.resolveStatusId(input.statusId, session);
         }
@@ -273,7 +274,10 @@ export class LeadsService {
 
         if (changed) {
           await writeAuditLog(
-            { actorId: auth.userId, action: 'lead.update', entity: 'Lead', entityId: lead._id },
+            {
+              actorId: auth.userId, action: 'lead.update', entity: 'Lead', entityId: lead._id,
+              ...(!fromStatusId.equals(lead.statusId) && { fromStatusId, toStatusId: lead.statusId }),
+            },
             session,
           );
         }
