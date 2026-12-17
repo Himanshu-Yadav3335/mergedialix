@@ -1,6 +1,8 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
 import type {
   CreateTaskInput,
+  CalendarQuery,
+  CalendarCounts,
   ListTasksQuery,
   TaskDueFilter,
   TaskListResponse,
@@ -95,6 +97,13 @@ function getNextIstMidnight(now: Date): Date {
   return new Date(nextMidnightUtcMs);
 }
 
+// Both query dates are inclusive IST days. Exclude the following midnight.
+function pendingRange(from: string, to: string) {
+  const start = new Date(from + 'T00:00:00+05:30');
+  const end = new Date(Date.parse(to + 'T00:00:00+05:30') + 86_400_000);
+  return { status: 'pending', dueAt: { $gte: start, $lt: end } };
+}
+
 function buildDueFilter(due: TaskDueFilter, now: Date): Record<string, unknown> {
   const nextMidnight = getNextIstMidnight(now);
   switch (due) {
@@ -177,6 +186,18 @@ export class TasksService {
     return assigneeId;
   }
 
+  async calendar(auth: ScopeAuth, query: CalendarQuery): Promise<CalendarCounts> {
+    const scope = await buildOwnerScopeFilter(auth, 'assignedTo');
+    const days = await TaskModel.aggregate<{ _id: string; count: number }>([
+      { $match: { ...scope, ...pendingRange(query.from, query.to) } },
+      { $group: {
+        _id: { $dateToString: { date: '$dueAt', format: '%Y-%m-%d', timezone: '+05:30' } },
+        count: { $sum: 1 },
+      } },
+    ]).exec();
+    return Object.fromEntries(days.map(day => [day._id, day.count]));
+  }
+
   async list(auth: ScopeAuth, query: ListTasksQuery): Promise<TaskListResponse> {
     const scope = await buildOwnerScopeFilter(auth, 'assignedTo');
     const conditions: Array<Record<string, unknown>> = [scope];
@@ -188,6 +209,8 @@ export class TasksService {
 
     if (query.due) {
       conditions.push(buildDueFilter(query.due, taskClock.now()));
+    } else if (query.from && query.to) {
+      conditions.push(pendingRange(query.from, query.to));
     }
 
     if (query.cursor) {

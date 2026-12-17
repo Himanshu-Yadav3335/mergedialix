@@ -10,6 +10,9 @@ import { CallModel } from '../src/models/call.model';
 import { CompanyModel } from '../src/models/company.model';
 import { UserModel } from '../src/models/user.model';
 import { TaskModel } from '../src/models/task.model';
+import { LeadModel } from '../src/models/lead.model';
+import { LeadStatusModel } from '../src/models/lead-status.model';
+import { getDashboard } from '../src/services/dashboard.service';
 async function makeUser(
   companyId: string,
   phone: string,
@@ -50,6 +53,73 @@ describe('GET team activity', () => {
     manager = await makeUser(company, '+919800002702', 'manager');
     rep = await makeUser(company, '+919800002703', 'rep', manager._id);
     admin = await makeUser(company, '+919800002704', 'admin');
+  });
+
+  describe('GET dashboard', () => {
+    const overview = '/api/v1/reports/dashboard';
+    const read = (user: TestUser) => request(app).get(overview).set('Authorization', 'Bearer ' + tokenFor(user));
+
+    it('requires a session and rejects company and role overrides', async () => {
+      await request(app).get(overview).expect(401);
+      await read(rep).query({ companyId: company }).expect(400);
+      await read(rep).query({ role: 'admin' }).expect(400);
+    });
+
+    it('scopes every dashboard section to the caller and company', async () => {
+      const other = await makeUser(company, '+919800002705', 'rep');
+      const b = String((await CompanyModel.create({ name: 'Other' }))._id);
+      const foreign = await makeUser(b, '+919800002706', 'rep');
+      for (const [tenant, people] of [[company, [rep, manager, other]], [b, [foreign]]] as const) {
+        await runWithTenant(tenant, async () => {
+          const status = await LeadStatusModel.create({ name: 'New', position: 0 });
+          for (const user of people) {
+            const lead = await LeadModel.create({
+              ownerId: user._id, createdBy: user._id, phone: user.phone, name: 'Sample', statusId: status._id,
+            });
+            await CallModel.create({
+              repId: user._id, deviceCallId: 'one', phone: user.phone, durationSeconds: 10,
+              direction: 'outgoing', startedAt: new Date(),
+            });
+            for (const offset of [-60000, 60000]) {
+              await TaskModel.create({
+                assignedTo: user._id, leadId: lead._id, title: 'Call', dueAt: new Date(Date.now() + offset),
+              });
+            }
+          }
+        });
+      }
+      for (const [user, count] of [[rep, 1], [manager, 2], [admin, 3], [foreign, 1]] as const) {
+        const { body } = await read(user).expect(200);
+        expect(body.pipeline).toMatchObject([{ count }]);
+        expect(body.activity).toHaveLength(7);
+        expect(body.activity.reduce((n: number, item: { made: number }) => n + item.made, 0)).toBe(count);
+        expect(body.overdue).toBe(count);
+        expect(body.nextTasks).toHaveLength(count);
+      }
+    });
+
+    it('uses IST days, counts positive outgoing durations and limits the upcoming list', async () => {
+      await runWithTenant(company, async () => {
+        const now = new Date('2026-12-31T18:29:00Z');
+        const leadId = new mongoose.Types.ObjectId();
+        for (const [i, offset] of [-1, 0, 60000, 60001, 60002, 60003, 60004].entries()) {
+          await TaskModel.create({ leadId, assignedTo: rep._id, title: String(i), dueAt: new Date(+now + offset) });
+        }
+        await TaskModel.create({ leadId, assignedTo: rep._id, title: 'Done', dueAt: now, status: 'completed' });
+        for (const [i, offset] of [-1, 0, 1, 2].entries()) {
+          await CallModel.create({
+            repId: rep._id, deviceCallId: String(i), phone: rep.phone, direction: i === 3 ? 'incoming' : 'outgoing',
+            durationSeconds: i === 1 ? 0 : 15, startedAt: new Date(Date.parse('2026-12-24T18:30Z') + offset),
+          });
+        }
+        const data = await getDashboard({ role: 'rep', userId: String(rep._id), companyId: company }, now);
+        expect(data.activity[0]).toEqual({ date: '2026-12-25', made: 2, connected: 1 });
+        expect(data.activity[6]).toEqual({ date: '2026-12-31', made: 0, connected: 0 });
+        expect(data.overdue).toBe(1);
+        expect(data.remainingToday).toBe(1);
+        expect(data.nextTasks.map(task => task.title)).toEqual(['1', '2', '3', '4', '5']);
+      });
+    });
   });
 
   it('requires manager or admin access', async () => {

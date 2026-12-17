@@ -1,1 +1,19 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --color-blue-600: #2854e5;
+  --color-blue-700: #2044c6;
+}
+
+@layer base {
+  button:enabled, select:enabled { cursor: pointer; }
+  :focus-visible { outline: 3px solid #7295ff; outline-offset: 3px; }
+  body { background: #f6f8fc; }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-[0_2px_4px_rgba(15,23,42,0.025)];
+  }
+}

@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type {
   AssignLeadInput,
   CreateLeadInput,
+  ImportLeadsInput,
   ListLeadsQuery,
   TimelineQuery,
   UpdateLeadInput,
@@ -21,6 +22,9 @@ function requireAuth(req: Request): ScopeAuth {
 
 export function createLeadsController(service: LeadsService = defaultLeadsService) {
   return {
+    importRows: asyncHandler(async (req: Request, res: Response) => {
+      res.json(await service.importRows(requireAuth(req), req.body as ImportLeadsInput));
+    }),
     timeline: asyncHandler(async (req: Request, res: Response) => {
       const auth = requireAuth(req);
       const lead = await service.get(auth, String(req.params.id));

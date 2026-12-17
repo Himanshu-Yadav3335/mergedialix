@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createTaskSchema,
+  calendarQuerySchema,
   listTasksQuerySchema,
   updateTaskSchema,
 } from '@mergedialix/shared';
@@ -14,6 +15,7 @@ export function createTasksRouter(service: TasksService = defaultTasksService): 
   const controller = createTasksController(service);
 
   router.get('/', validateQuery(listTasksQuerySchema), controller.list);
+  router.get('/calendar', validateQuery(calendarQuerySchema), controller.calendar);
   router.post('/', validateBody(createTaskSchema), controller.create);
   router.patch('/:id', validateBody(updateTaskSchema), controller.update);
   router.post('/:id/complete', controller.complete);

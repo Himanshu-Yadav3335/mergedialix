@@ -14,9 +14,21 @@
 
 This uses the live database, so name test records clearly.
 
-## Not built in web
+## Unified dashboard preview (feat/unified-dashboard, pending merge)
 
-Lead delete, CSV import, timeline, name search, team overview.
+This worktree combines lead search, deletion, timeline, CSV import, the follow-up calendar and team reports.
+The overview reads GET /api/v1/reports/dashboard every 20 seconds. Counts and upcoming tasks follow
+the caller's role and company scope. Calls use seven IST calendar days, including today.
+Use a matching API build for the preview. The live deployment above has not been updated.
+The integrated test run passed 260 API tests and 15 web tests.
+
+## CSV import (feat/lead-csv-import, pending merge)
+
+- Open Leads → Import CSV. Use UTF-8 CSV with a header, up to 1 MiB, 500 data rows and 50 columns.
+- The browser maps and validates rows, then sends up to 10 per request to POST /api/v1/leads/import.
+- Keep the tab open. Completed rows persist. Re-uploading skips existing normalized primary phones within the company.
+- BullMQ and Redis background imports are deferred. There is no worker or server-side job resumption.
+- Run the CSV tests from the repository root with `npx ts-node --project tsconfig.base.json web/tests/lead-csv.test.ts`.
 
 ## Next
 
