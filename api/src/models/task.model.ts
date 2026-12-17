@@ -53,6 +53,7 @@ taskSchema.plugin(tenantPlugin);
 taskSchema.index({ companyId: 1, leadId: 1, createdAt: -1, _id: -1 });
 
 taskSchema.index({ companyId: 1, assignedTo: 1, status: 1, dueAt: 1 });
+taskSchema.index({ companyId: 1, status: 1, dueAt: 1, _id: 1 });
 
 export type Task = InferSchemaType<typeof taskSchema>;
 export type TaskDocument = HydratedDocument<Task>;

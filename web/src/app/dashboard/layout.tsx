@@ -32,13 +32,16 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
 
   return (
     <UserContext.Provider value={user}>
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
-        <nav className="flex items-center gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-3">
+        <nav className="flex flex-wrap items-center gap-4">
           <Link href="/dashboard" className="font-semibold">
             Mergedialix
           </Link>
           <Link href="/dashboard/leads" className="text-sm text-blue-600 hover:underline">
             Leads
+          </Link>
+          <Link href="/dashboard/follow-ups" className="text-sm text-blue-600 hover:underline">
+            Follow-ups
           </Link>
         </nav>
         <div className="flex items-center gap-4 text-sm">

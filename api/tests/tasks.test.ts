@@ -108,6 +108,55 @@ describe('Step 3: Tasks API', () => {
   let app: ReturnType<typeof createApp>;
   let s: Seed;
 
+  describe('Follow-up calendar', () => {
+    const url = BASE + '/calendar';
+    const range = { from: '2028-02-01', to: '2028-02-29' };
+
+    it('includes both IST boundaries and counts pending tasks independently of pagination', async () => {
+      const start = Date.parse('2028-01-31T18:30:00Z');
+      const end = Date.parse('2028-02-29T18:30:00Z');
+      for (const time of [start - 1, start, start, end - 1, end]) {
+        await makeTask(s.companyAId, s.leadRep1, s.repA1, String(time), new Date(time));
+      }
+      for (const status of ['cancelled', 'completed'] as const) {
+        await makeTask(s.companyAId, s.leadRep1, s.repA1, status, new Date(start), { status });
+      }
+      await call('get', url, s.repA1).query(range).expect(200, { '2028-02-01': 2, '2028-02-29': 1 });
+      const first = await call('get', BASE, s.repA1).query({ ...range, limit: 1 }).expect(200);
+      expect(first.body.items).toMatchObject([{ title: String(start) }]);
+      const next = await call('get', BASE, s.repA1).query({ ...range, cursor: first.body.nextCursor }).expect(200);
+      expect(next.body.items).toMatchObject([{ title: String(start) }, { title: String(end - 1) }]);
+      expect(next.body.items[0].id).not.toBe(first.body.items[0].id);
+    });
+
+    it('isolates company and role scope for both daily counts and selected-day tasks', async () => {
+      const day = { from: range.from, to: range.from };
+      const date = new Date(range.from);
+      await makeTask(s.companyAId, s.leadRep1, s.repA1, 'Own', date);
+      await makeTask(s.companyAId, s.leadRep1, s.managerA, 'Team', date);
+      await makeTask(s.companyAId, s.leadRep3, s.repA3, 'Outside team', date);
+      await makeTask(s.companyBId, s.leadB, s.repB, 'Foreign', date);
+      for (const [user, count] of [[s.repA1, 1], [s.managerA, 2], [s.adminA, 3]] as const) {
+        await call('get', url, user).query(day).expect(200, { [day.from]: count });
+        const list = await call('get', BASE, user).query(day).expect(200);
+        expect(list.body.items).toHaveLength(count);
+        expect(list.body.items.map((item: { title: string }) => item.title)).not.toContain('Foreign');
+      }
+      await call('get', url).query(day).expect(401);
+      await call('get', url, s.adminA).query({ ...day, companyId: s.companyBId }).expect(400);
+    });
+
+    it('rejects invalid, incomplete, oversized and conflicting filters', async () => {
+      for (const query of [
+        { from: range.from }, { to: range.to }, { ...range, to: '2028-02-30' },
+        { ...range, to: '2028-01-31' }, { ...range, to: '2028-03-03' }, { ...range, due: 'today' },
+      ]) {
+        await call('get', url, s.repA1).query(query).expect(400);
+        await call('get', BASE, s.repA1).query(query).expect(400);
+      }
+    });
+  });
+
   const idOf = (doc: { _id: mongoose.Types.ObjectId }): string => doc._id.toString();
 
   function call(method: 'get' | 'post' | 'patch' | 'delete', url: string, user?: TestUser) {
