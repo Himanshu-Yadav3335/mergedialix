@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { AuthUserSummary } from '@mergedialix/shared';
 import { logout, refreshSession } from '@/lib/api';
 import { UserContext } from '@/lib/user-context';
+import { canViewTeam } from '@/lib/reports';
 
 /** Protects every page under /dashboard. The API still enforces access on each request. */
 export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -32,7 +33,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
 
   return (
     <UserContext.Provider value={user}>
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-3">
         <nav className="flex items-center gap-4">
           <Link href="/dashboard" className="font-semibold">
             Mergedialix
@@ -40,6 +41,11 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
           <Link href="/dashboard/leads" className="text-sm text-blue-600 hover:underline">
             Leads
           </Link>
+          {canViewTeam(user.role) && (
+            <Link href="/dashboard/team" className="text-sm text-blue-600 hover:underline">
+              Team
+            </Link>
+          )}
         </nav>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-slate-600">
