@@ -7,3 +7,4 @@ export * from './lead-note.schema';
 export * from './task.schema';
 export * from './lead-status.schema';
 export * from './call.schema';
+export * from './report.schema';
