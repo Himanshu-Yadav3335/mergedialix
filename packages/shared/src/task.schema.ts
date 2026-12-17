@@ -45,6 +45,7 @@ export const updateTaskSchema = z
 
 export const listTasksQuerySchema = z.strictObject({
   due: z.enum(TASK_DUE_FILTERS).optional(),
+  leadId: objectIdString.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().trim().min(1).max(128).optional(),
 });

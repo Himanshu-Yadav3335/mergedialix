@@ -308,6 +308,57 @@ describe('Step 3: Tasks API', () => {
     });
   });
 
+  describe('GET /tasks?leadId=', () => {
+    const due = new Date('2026-12-20T10:00:00+05:30');
+    const titles = (body: { items: { title: string }[] }) => body.items.map((t) => t.title);
+
+    beforeEach(async () => {
+      await makeTask(s.companyAId, s.leadRep1, s.repA1, 'Rep1 on lead1', due);
+      await makeTask(s.companyAId, s.leadRep1, s.adminA, 'Admin on lead1', due);
+      await makeTask(s.companyAId, s.leadRep3, s.repA3, 'Rep3 on lead3', due);
+      await makeTask(s.companyBId, s.leadB, s.repB, 'B task', due);
+    });
+
+    const list = (user: TestUser, lead: TestLead, extra = '') =>
+      call('get', `${BASE}?leadId=${idOf(lead)}${extra}`, user);
+
+    it('returns only that lead, within the role scope', async () => {
+      const admin = await list(s.adminA, s.leadRep1);
+      expect(admin.status).toBe(200);
+      expect(titles(admin.body)).toEqual(['Rep1 on lead1', 'Admin on lead1']);
+      expect(titles((await list(s.managerA, s.leadRep1)).body)).toEqual(['Rep1 on lead1']);
+      expect(titles((await list(s.repA1, s.leadRep1)).body)).toEqual(['Rep1 on lead1']);
+      expect(titles((await list(s.repA1, s.leadRep3)).body)).toEqual([]);
+    });
+
+    it('returns an empty list for cross-tenant and unknown leads', async () => {
+      expect(titles((await list(s.adminA, s.leadB)).body)).toEqual([]);
+      expect(titles((await list(s.adminB, s.leadRep1)).body)).toEqual([]);
+      const unknown = await call('get', `${BASE}?leadId=${new mongoose.Types.ObjectId()}`, s.adminA);
+      expect(unknown.status).toBe(200);
+      expect(unknown.body.items).toEqual([]);
+    });
+
+    it('rejects a malformed leadId', async () => {
+      const res = await call('get', `${BASE}?leadId=nope`, s.adminA);
+      expect(res.status).toBe(400);
+    });
+
+    it('works with due, limit and cursor', async () => {
+      jest.spyOn(taskClock, 'now').mockReturnValue(new Date('2026-12-25T10:00:00+05:30'));
+      const first = await list(s.adminA, s.leadRep1, '&due=overdue&limit=1');
+      expect(titles(first.body)).toEqual(['Rep1 on lead1']);
+      const second = await list(
+        s.adminA,
+        s.leadRep1,
+        `&due=overdue&limit=1&cursor=${first.body.nextCursor}`,
+      );
+      expect(titles(second.body)).toEqual(['Admin on lead1']);
+      expect(second.body.nextCursor).toBeNull();
+      jest.restoreAllMocks();
+    });
+  });
+
   describe('POST /tasks (create, role assignment, lead scope, transaction)', () => {
     it('creates a task (201), defaults assignedTo to caller, and bumps lead.updatedAt', async () => {
       const beforeLead = await runWithTenant(s.companyAId, () =>
