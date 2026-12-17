@@ -64,8 +64,11 @@ export default function LeadsPage() {
 
   return (
     <>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Leads</h1>
+        <Link href="/dashboard/leads/import" className="ml-auto rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">
+          Import CSV
+        </Link>
         <Link href="/dashboard/leads/new" className={buttonClass}>
           New lead
         </Link>

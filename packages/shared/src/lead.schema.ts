@@ -80,6 +80,24 @@ export const listLeadsQuerySchema = z.strictObject({
 });
 
 export type CreateLeadInput = z.infer<typeof createLeadSchema>;
+
+export const IMPORT_BATCH_SIZE = 10;
+const importRowSchema = z.strictObject({
+  name: z.string().optional(),
+  phone: z.string().optional(),
+  email: z.string().optional(),
+  source: z.string().optional(),
+  altPhone: z.string().optional(),
+});
+export const importLeadsSchema = z.strictObject({
+  rows: z.array(importRowSchema).min(1).max(IMPORT_BATCH_SIZE),
+  ownerId: objectIdString.optional(),
+  statusId: objectIdString.optional(),
+});
+export type ImportLeadsInput = z.infer<typeof importLeadsSchema>;
+export type ImportResult =
+  | { status: 'created' | 'duplicate' }
+  | { status: 'invalid'; message: string };
 export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;
 export type AssignLeadInput = z.infer<typeof assignLeadSchema>;
 export type ListLeadsQuery = z.infer<typeof listLeadsQuerySchema>;

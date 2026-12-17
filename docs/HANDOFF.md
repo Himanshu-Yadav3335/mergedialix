@@ -16,7 +16,15 @@ This uses the live database, so name test records clearly.
 
 ## Not built in web
 
-Lead delete, CSV import, timeline, name search, team overview.
+Lead delete, name search. Timeline and team overview are on separate feature branches.
+
+## CSV import (feat/lead-csv-import, pending merge)
+
+- Open Leads → Import CSV. Use UTF-8 CSV with a header, up to 1 MiB, 500 data rows and 50 columns.
+- The browser maps and validates rows, then sends up to 10 per request to POST /api/v1/leads/import.
+- Keep the tab open. Completed rows persist. Re-uploading skips existing normalized primary phones within the company.
+- BullMQ and Redis background imports are deferred. There is no worker or server-side job resumption.
+- Run the CSV tests from the repository root with `npx ts-node --project tsconfig.base.json web/tests/lead-csv.test.ts`.
 
 ## Next
 

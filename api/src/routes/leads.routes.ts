@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   assignLeadSchema,
   createLeadSchema,
+  importLeadsSchema,
   listLeadsQuerySchema,
   timelineQuerySchema,
   updateLeadSchema,
@@ -18,6 +19,7 @@ export function createLeadsRouter(service: LeadsService = defaultLeadsService): 
 
   router.get('/', validateQuery(listLeadsQuerySchema), controller.list);
   router.post('/', validateBody(createLeadSchema), controller.create);
+  router.post('/import', validateBody(importLeadsSchema), controller.importRows);
   router.get('/:id', controller.get);
   router.get('/:id/timeline', validateQuery(timelineQuerySchema), controller.timeline);
   router.patch('/:id', validateBody(updateLeadSchema), controller.update);
