@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { login } from '@/lib/api';
 import { Brand } from '@/components/workspace-icons';
@@ -34,7 +35,7 @@ export default function LoginPage() {
         onSubmit={handleSubmit}
         className="panel w-full max-w-sm p-8"
       >
-        <Brand />
+        <Link href="/" aria-label="Mergedialix home"><Brand /></Link>
         <h1 className="mt-7 text-xl font-semibold tracking-tight">Sign in to your workspace</h1>
         <label className="mt-6 block text-sm font-medium">
           Email
@@ -70,6 +71,10 @@ export default function LoginPage() {
         >
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+        <p className="mt-5 text-center text-sm text-slate-600">
+          New to Mergedialix? <Link className="font-semibold text-blue-700" href="/onboarding">Get started</Link>
+        </p>
+        <Link href="/demo" className="mt-3 block text-center text-sm font-semibold text-blue-700">Try for free without signing in</Link>
       </form>
     </main>
   );
