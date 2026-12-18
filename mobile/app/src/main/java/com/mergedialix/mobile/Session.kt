@@ -21,7 +21,8 @@ interface AuthApi {
 }
 
 // All calls are serialized, including refresh rotation across activity recreation.
-class Session(private val api: AuthApi, private val store: RefreshStore) {
+class Session(private val api: AuthApi, private val store: RefreshStore,
+              private val onSignedOut: () -> Unit = {}) {
     private var access: String? = null
 
     private fun accept(tokens: Tokens): String {
@@ -43,7 +44,7 @@ class Session(private val api: AuthApi, private val store: RefreshStore) {
 
     private fun expire(): Nothing {
         access = null
-        store.clear()
+        try { store.clear() } finally { onSignedOut() }
         throw SignedOut()
     }
 
@@ -76,7 +77,9 @@ class Session(private val api: AuthApi, private val store: RefreshStore) {
 
     @Synchronized fun logout() {
         access = null
-        val previous = try { store.read() } finally { store.clear() }
+        val previous = try { store.read() } finally {
+            try { store.clear() } finally { onSignedOut() }
+        }
         if (previous != null) api.logout(previous)
     }
 }

@@ -16,8 +16,9 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 class CrmApplication : Application() {
-    val api = CrmApi()
-    val session by lazy { Session(api, TokenVault(this)) }
+    internal val reminders by lazy { ReminderStore(this) }
+    val api by lazy { CrmApi(reminders) }
+    val session by lazy { Session(api, TokenVault(this)) { reminders.signOut() } }
     val worker = Executors.newSingleThreadExecutor()
 }
 
@@ -153,6 +154,9 @@ class MainActivity : Screen() {
                 content.action("Sign out", gap = 12) { logout() }
             }
         }) { (data, names) ->
+            if (initial && crm.reminders.enabled) crm.worker.execute {
+                runCatching { crm.reminders.refresh(crm) }
+            }
             statuses = names
             search = term
             page = if (after == null) data else LeadPage((page.items + data.items).distinctBy { it.id }, data.cursor)
@@ -170,6 +174,9 @@ class MainActivity : Screen() {
         content.row(20).apply {
             label("Leads", 29, ink, true, weight = 1f)
             action("Call history") { startActivity(Intent(this@MainActivity, CallsActivity::class.java)) }
+        }
+        content.action("Follow-up reminders", gap = 10) {
+            startActivity(Intent(this, RemindersActivity::class.java))
         }
         val controls = content.row(14)
         val field = controls.input("Name or full phone", InputType.TYPE_CLASS_TEXT, gap = 0, weight = 1f)

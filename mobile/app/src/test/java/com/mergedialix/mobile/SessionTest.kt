@@ -43,6 +43,28 @@ class SessionTest {
     private val session = Session(api, store)
     private fun signIn() = session.login("test@example.com", "fixture")
 
+    @Test fun offlineLogoutClearsScheduledReminders() {
+        var cleared = false
+        val active = Session(api, store) { cleared = true }
+        active.login("test@example.com", "fixture")
+        offline = true
+        assertThrows(IOException::class.java) { active.logout() }
+        assertTrue(cleared)
+    }
+
+    @Test fun invalidRefreshClearsRemindersButNetworkLossDoesNot() {
+        signIn()
+        var cleared = false
+        val restored = Session(api, store) { cleared = true }
+        offline = true
+        assertThrows(IOException::class.java) { restored.authorized { it } }
+        assertFalse(cleared)
+        offline = false
+        rejected = true
+        assertThrows(SignedOut::class.java) { restored.authorized { it } }
+        assertTrue(cleared)
+    }
+
     @Test fun invalidCredentialsLeaveNoSession() {
         rejected = true
         assertThrows(ApiFailure::class.java) { signIn() }

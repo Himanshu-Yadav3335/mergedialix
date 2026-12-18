@@ -28,6 +28,16 @@ The preview build uses a separate application ID ending in `.preview` and the em
 
 ## Scope
 
+### Local follow-up reminders
+
+Open **Follow-up reminders** on the Leads screen. Allow notifications if prompted, then select **Enable reminders**. Only pending tasks assigned to the signed-in user and due after opt-in are eligible. The app targets 15 minutes before the due time. Tasks already inside that window alert immediately. A second alert replaces the first if the task is still pending when due. Alerts expire after 24 hours. Android power management can delay delivery.
+
+Task writes on this device update the schedule immediately. The app also refreshes on initial lead load, on request and through a periodic online job. Changes elsewhere can leave an outdated alert until refresh. Refresh scans the paginated task list, so large histories may take longer. Alarms use the last saved schedule offline and are restored on reboot. Tap a reminder while connected to fetch the current task details.
+
+Private preferences retain account, task and lead identifiers, timing and delivery state. Notifications omit customer details, task titles and notes. Turning reminders off, signing out, switching accounts or detecting session expiry clears the schedule and notifications. This feature uses local Android alarms. Server push and assignment notifications are still pending.
+
+### Other features
+
 Open **Call history** from Leads for all visible calls or from a lead for that lead's calls. Filter by direction, then open **Call details**. Save the disposition and note with **Save call**. Clear the note or choose **No disposition** to remove an existing value. **Schedule follow-up** creates a separate task on a linked lead using the device's local date and time. These actions require a connection.
 
 

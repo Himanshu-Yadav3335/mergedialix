@@ -13,7 +13,7 @@ data class LeadPage(val items: List<Lead>, val cursor: String?)
 
 private fun JSONObject.text(key: String) = if (isNull(key)) "" else getString(key)
 
-class CrmApi : AuthApi {
+class CrmApi internal constructor(private val reminders: ReminderStore? = null) : AuthApi {
     private fun request(path: String, body: JSONObject? = null, bearer: String? = null,
                         method: String = "POST"): JSONObject {
         val connection = URL(BuildConfig.API_URL + path).openConnection() as HttpURLConnection
@@ -49,7 +49,12 @@ class CrmApi : AuthApi {
                 }
                 throw ApiFailure(status, code, message)
             }
-            return connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+            val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+            if (body != null && (path == "/tasks" || path.startsWith("/tasks/"))) {
+                // A local notification failure must never cause a successful server write to be replayed.
+                runCatching { reminders?.changed(response.reminderTask()) }
+            }
+            return response
         } finally {
             connection.disconnect()
         }
@@ -57,6 +62,8 @@ class CrmApi : AuthApi {
 
     private fun authenticate(path: String, input: JSONObject): Tokens {
         val response = request("/auth/" + path, input)
+        val profile = response.getJSONObject("user")
+        reminders?.identify(profile.getString("companyId") + "/" + profile.getString("id"))
         return Tokens(response.getString("accessToken"), response.getString("refreshToken"))
     }
 
@@ -99,6 +106,27 @@ class CrmApi : AuthApi {
 
     internal fun schedule(access: String, task: FollowUp) {
         request("/tasks", JSONObject(task.fields()), access)
+    }
+
+    internal fun reminderTasks(access: String, leadId: String? = null, due: String? = null,
+                               visit: (ReminderTask) -> Boolean) {
+        val query = Uri.Builder().appendQueryParameter("limit", "100")
+        if (leadId != null) query.appendQueryParameter("leadId", leadId)
+        if (due != null) query.appendQueryParameter("due", due)
+        val base = query.build()
+        var cursor = ""
+        do {
+            val page = base.buildUpon()
+            if (cursor.isNotEmpty()) page.appendQueryParameter("cursor", cursor)
+            val response = request("/tasks?" + page.build().encodedQuery, bearer = access)
+            val items = response.getJSONArray("items")
+            for (index in 0 until items.length()) {
+                if (!visit(items.getJSONObject(index).reminderTask())) return
+            }
+            val next = response.text("nextCursor")
+            check(next.isEmpty() || next != cursor)
+            cursor = next
+        } while (cursor.isNotEmpty())
     }
 
     fun statuses(access: String): Map<String, String> {
