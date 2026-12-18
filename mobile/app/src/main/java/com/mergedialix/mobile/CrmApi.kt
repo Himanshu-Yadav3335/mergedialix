@@ -14,7 +14,8 @@ data class LeadPage(val items: List<Lead>, val cursor: String?)
 private fun JSONObject.text(key: String) = if (isNull(key)) "" else getString(key)
 
 class CrmApi : AuthApi {
-    private fun request(path: String, body: JSONObject? = null, bearer: String? = null): JSONObject {
+    private fun request(path: String, body: JSONObject? = null, bearer: String? = null,
+                        method: String = "POST"): JSONObject {
         val connection = URL(BuildConfig.API_URL + path).openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -24,7 +25,7 @@ class CrmApi : AuthApi {
             connection.setRequestProperty("Accept", "application/json")
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer " + bearer)
             if (body != null) {
-                connection.requestMethod = "POST"
+                connection.requestMethod = method
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
@@ -73,6 +74,31 @@ class CrmApi : AuthApi {
 
     override fun logout(token: String) {
         request("/auth/logout", JSONObject().put("refreshToken", token))
+    }
+
+    private fun call(row: JSONObject) = CallRecord(
+        row.getString("id"), row.text("leadId").ifEmpty { null }, row.getString("phone"),
+        row.getString("direction"), java.time.Instant.parse(row.getString("startedAt")),
+        row.getInt("durationSeconds"), row.text("disposition"), row.text("note")
+    )
+
+    internal fun calls(access: String, filter: CallFilter, cursor: String?): CallPage {
+        val query = Uri.Builder()
+        filter.params(cursor).forEach { (key, value) -> query.appendQueryParameter(key, value) }
+        val result = request("/calls?" + query.build().encodedQuery, bearer = access)
+        val rows = result.getJSONArray("items")
+        return CallPage(List(rows.length()) { call(rows.getJSONObject(it)) },
+            result.text("nextCursor").ifEmpty { null })
+    }
+
+    internal fun updateCall(access: String, record: CallRecord, changes: Map<String, String?>): CallRecord {
+        val body = JSONObject()
+        changes.forEach { (key, value) -> body.put(key, value ?: JSONObject.NULL) }
+        return call(request("/calls/" + Uri.encode(record.id), body, access, "PATCH"))
+    }
+
+    internal fun schedule(access: String, task: FollowUp) {
+        request("/tasks", JSONObject(task.fields()), access)
     }
 
     fun statuses(access: String): Map<String, String> {

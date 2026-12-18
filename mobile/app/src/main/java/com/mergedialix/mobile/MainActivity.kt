@@ -167,7 +167,10 @@ class MainActivity : Screen() {
             AlertDialog.Builder(this).setTitle("Sign out of Mergedialix?")
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign out") { _, _ -> logout() }.show()
         }
-        content.label("Leads", 29, ink, true, 26)
+        content.row(20).apply {
+            label("Leads", 29, ink, true, weight = 1f)
+            action("Call history") { startActivity(Intent(this@MainActivity, CallsActivity::class.java)) }
+        }
         val controls = content.row(14)
         val field = controls.input("Name or full phone", InputType.TYPE_CLASS_TEXT, gap = 0, weight = 1f)
         field.filters = arrayOf(InputFilter.LengthFilter(120))
@@ -227,6 +230,10 @@ class MainActivity : Screen() {
         card.label("Primary phone", 13, muted)
         card.label(item.phone, 21, ink, true, 6)
         card.action("Open dialler", true, 16) { dial(item.phone) }
+        card.action("Call history", gap = 10) {
+            startActivity(Intent(this, CallsActivity::class.java).putExtra("leadId", item.id)
+                .putExtra("leadName", item.name))
+        }
         if (item.alternate.isNotBlank()) {
             card.action("Dial " + item.alternate, gap = 10) { dial(item.alternate) }
         }

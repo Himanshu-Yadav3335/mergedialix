@@ -28,6 +28,9 @@ The preview build uses a separate application ID ending in `.preview` and the em
 
 ## Scope
 
+Open **Call history** from Leads for all visible calls or from a lead for that lead's calls. Filter by direction, then open **Call details**. Save the disposition and note with **Save call**. Clear the note or choose **No disposition** to remove an existing value. **Schedule follow-up** creates a separate task on a linked lead using the device's local date and time. These actions require a connection.
+
+
 - Email/password and six-digit phone verification use the API's authentication routes.
 - Only the rotating refresh token persists. Android Keystore protects its encryption key. The app clears local session state even if remote logout is unavailable.
 - Leads use cursor pagination. Search accepts a full phone number or part of a name. With older APIs that reject the name filter, search scans visible records one page at a time.
