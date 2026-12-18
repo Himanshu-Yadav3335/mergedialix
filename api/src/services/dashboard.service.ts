@@ -19,10 +19,17 @@ export async function getDashboard(auth: ScopeAuth, now = new Date()): Promise<D
     buildOwnerScopeFilter(auth, 'assignedTo'),
   ]);
   const pending = { ...taskScope, status: 'pending' } as const;
-  const [groups, statuses, calls, overdue, remainingToday, tasks] = await Promise.all([
+  const [groups, sources, statuses, calls, overdue, remainingToday, tasks] = await Promise.all([
     LeadModel.aggregate<{ _id: Types.ObjectId; count: number }>([
       { $match: leadScope },
       { $group: { _id: '$statusId', count: { $sum: 1 } } },
+    ]).exec(),
+    LeadModel.aggregate<DashboardSummary['sources'][number]>([
+      { $match: leadScope },
+      { $group: { _id: { $ifNull: ['$source', ''] }, count: { $sum: 1 } } },
+      { $sort: { count: -1, _id: 1 } },
+      { $limit: 5 },
+      { $project: { _id: 0, source: { $cond: [{ $eq: ['$_id', ''] }, null, '$_id'] }, count: 1 } },
     ]).exec(),
     LeadStatusModel.find().select('name').sort({ position: 1 }).lean().exec(),
     CallModel.aggregate<{ _id: string; made: number; connected: number }>([
@@ -57,7 +64,7 @@ export async function getDashboard(auth: ScopeAuth, now = new Date()): Promise<D
     return { date, made: row?.made ?? 0, connected: row?.connected ?? 0 };
   });
   return {
-    asOf: now.toISOString(), pipeline, activity, overdue, remainingToday,
+    asOf: now.toISOString(), pipeline, sources, activity, overdue, remainingToday,
     nextTasks: tasks.map(task => ({ id: String(task._id), title: task.title, dueAt: task.dueAt.toISOString() })),
   };
 }

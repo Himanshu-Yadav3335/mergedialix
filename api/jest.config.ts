@@ -18,7 +18,8 @@ const config: Config = {
     ],
   },
   setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
-  testMatch: ['<rootDir>/tests/**/*.test.ts'],
+  roots: ['<rootDir>/tests'],
+  testMatch: ['**/*.test.ts'],
   testTimeout: 30000,
 };
 

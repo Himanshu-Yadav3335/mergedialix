@@ -91,11 +91,30 @@ describe('GET team activity', () => {
       for (const [user, count] of [[rep, 1], [manager, 2], [admin, 3], [foreign, 1]] as const) {
         const { body } = await read(user).expect(200);
         expect(body.pipeline).toMatchObject([{ count }]);
+        expect(body.sources).toEqual([{ source: null, count }]);
         expect(body.activity).toHaveLength(7);
         expect(body.activity.reduce((n: number, item: { made: number }) => n + item.made, 0)).toBe(count);
         expect(body.overdue).toBe(count);
         expect(body.nextTasks).toHaveLength(count);
       }
+    });
+
+    it('ranks the top five sources with deterministic ties and combines blank and missing values', async () => {
+      await runWithTenant(company, async () => {
+        const status = await LeadStatusModel.create({ name: 'New', position: 0 });
+        for (const [i, source] of ['Z', 'A', 'C', 'B', 'D', 'Z', 'Z', '', undefined].entries()) {
+          await LeadModel.create({
+            ownerId: rep._id, createdBy: rep._id, phone: '+91980000271' + i,
+            name: 'Sample', statusId: status._id, source,
+          });
+        }
+      });
+      const { body } = await read(rep).expect(200);
+      expect(body.sources).toEqual([
+        { source: 'Z', count: 3 }, { source: null, count: 2 },
+        { source: 'A', count: 1 }, { source: 'B', count: 1 }, { source: 'C', count: 1 },
+      ]);
+      expect(body.pipeline).toMatchObject([{ count: 9 }]);
     });
 
     it('uses IST days, counts positive outgoing durations and limits the upcoming list', async () => {

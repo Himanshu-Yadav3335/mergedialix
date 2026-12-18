@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { DashboardSummary } from '@mergedialix/shared';
 
 type Activity = DashboardSummary['activity'];
@@ -52,7 +53,14 @@ export function CallChart({ activity }: { activity: Activity }) {
   );
 }
 
-export function PipelineChart({ pipeline, total }: { pipeline: Pipeline; total: number }) {
+export function PipelineChart({ data, total }: { data: DashboardSummary; total: number }) {
+  const [bySource, setBySource] = useState(false);
+  const sources: Pipeline = data.sources.map(({ source, count }) => ({
+    id: source === null ? 'missing' : 'source-' + source, name: source ?? 'Unspecified', count,
+  }));
+  const remaining = total - sources.reduce((sum, row) => sum + row.count, 0);
+  if (remaining > 0) sources.push({ id: 'other-sources', name: 'All other sources', count: remaining });
+  const pipeline = bySource ? sources : data.pipeline;
   let offset = 0;
   const stops = pipeline.map(({ count }, index) => {
     const start = offset;
@@ -61,8 +69,15 @@ export function PipelineChart({ pipeline, total }: { pipeline: Pipeline; total: 
   });
   return (
     <section className="panel p-5 sm:p-6">
-      <h2 className="font-semibold tracking-tight">Lead pipeline</h2>
-      <p className="mt-1 text-xs text-slate-500">All leads by current status</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold tracking-tight">Lead pipeline</h2>
+        <select aria-label="Group leads by" className="rounded-lg border border-slate-200 p-2 text-sm"
+          value={bySource ? 'source' : 'status'} onChange={event => setBySource(event.target.value === 'source')}>
+          <option value="status">By status</option>
+          <option value="source">By source</option>
+        </select>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">{bySource ? 'Top five sources by lead count' : 'All leads by current status'}</p>
       <div className="mt-5 flex min-h-48 flex-wrap items-center gap-6">
         <div aria-hidden="true" className="mx-auto grid size-36 shrink-0 place-items-center rounded-full"
           style={{ background: total ? 'conic-gradient(' + stops.join(',') + ')' : '#e2e8f0' }}>

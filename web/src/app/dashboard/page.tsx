@@ -98,7 +98,7 @@ function Overview({ data }: { data: DashboardSummary }) {
       </div>
       <div className="grid gap-5 xl:grid-cols-[1.45fr_1fr]">
         <CallChart activity={data.activity} />
-        <PipelineChart pipeline={data.pipeline} total={total} />
+        <PipelineChart data={data} total={total} />
       </div>
       <section className="panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-5 sm:px-6">
