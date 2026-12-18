@@ -28,6 +28,10 @@ The preview build uses a separate application ID ending in `.preview` and the em
 
 ## Scope
 
+Open **Tasks & follow-ups** from Leads or **Lead tasks** on a lead. Today lists remaining pending tasks until midnight in India. Overdue includes earlier pending tasks from today. Upcoming starts tomorrow. Use **All tasks** or **Calendar** to include completed and cancelled records. Task dates and times use IST.
+
+Select **New task** and choose a lead, or start from a lead to link it directly. Open **Task details** to edit, reschedule, complete or cancel. Closed tasks are read-only. Saving requires a connection. This slice does not include push reminders.
+
 Open **Call history** from Leads for all visible calls or from a lead for that lead's calls. Filter by direction, then open **Call details**. Save the disposition and note with **Save call**. Clear the note or choose **No disposition** to remove an existing value. **Schedule follow-up** creates a separate task on a linked lead using the device's local date and time. These actions require a connection.
 
 

@@ -97,6 +97,29 @@ class CrmApi : AuthApi {
         return call(request("/calls/" + Uri.encode(record.id), body, access, "PATCH"))
     }
 
+    internal fun tasks(access: String, filter: TaskFilter, cursor: String?): TaskPage =
+        taskWindow(filter.day, cursor) { after ->
+            val query = Uri.Builder()
+            filter.params(after).forEach { (key, value) -> query.appendQueryParameter(key, value) }
+            val response = request("/tasks?" + query.build().encodedQuery, bearer = access)
+            val items = response.getJSONArray("items")
+            TaskPage(List(items.length()) { index ->
+                val row = items.getJSONObject(index)
+                TaskItem(row.getString("id"), row.getString("leadId"), row.getString("title"),
+                    java.time.Instant.parse(row.getString("dueAt")), row.text("note"), row.getString("status"))
+            }, response.text("nextCursor").ifEmpty { null })
+        }
+
+    internal fun changeTask(access: String, id: String, changes: Map<String, String?>) {
+        val body = JSONObject()
+        changes.forEach { (key, value) -> body.put(key, value ?: JSONObject.NULL) }
+        request("/tasks/" + Uri.encode(id), body, access, "PATCH")
+    }
+
+    internal fun completeTask(access: String, id: String) {
+        request("/tasks/" + Uri.encode(id) + "/complete", JSONObject(), access)
+    }
+
     internal fun schedule(access: String, task: FollowUp) {
         request("/tasks", JSONObject(task.fields()), access)
     }

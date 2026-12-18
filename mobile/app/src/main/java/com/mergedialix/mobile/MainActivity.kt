@@ -171,6 +171,9 @@ class MainActivity : Screen() {
             label("Leads", 29, ink, true, weight = 1f)
             action("Call history") { startActivity(Intent(this@MainActivity, CallsActivity::class.java)) }
         }
+        content.action("Tasks & follow-ups", gap = 12) {
+            startActivity(Intent(this, TasksActivity::class.java))
+        }
         val controls = content.row(14)
         val field = controls.input("Name or full phone", InputType.TYPE_CLASS_TEXT, gap = 0, weight = 1f)
         field.filters = arrayOf(InputFilter.LengthFilter(120))
@@ -230,6 +233,10 @@ class MainActivity : Screen() {
         card.label("Primary phone", 13, muted)
         card.label(item.phone, 21, ink, true, 6)
         card.action("Open dialler", true, 16) { dial(item.phone) }
+        card.action("Lead tasks", gap = 10) {
+            startActivity(Intent(this, TasksActivity::class.java).putExtra("leadId", item.id)
+                .putExtra("leadName", item.name))
+        }
         card.action("Call history", gap = 10) {
             startActivity(Intent(this, CallsActivity::class.java).putExtra("leadId", item.id)
                 .putExtra("leadName", item.name))
