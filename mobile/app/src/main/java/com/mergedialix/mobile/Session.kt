@@ -8,7 +8,7 @@ interface RefreshStore {
     fun clear()
 }
 
-class Tokens(val access: String, val refresh: String)
+class Tokens(val access: String, val refresh: String, val account: String? = null)
 class ApiFailure(val status: Int, val code: String, message: String) : IOException(message)
 class SignedOut : IOException("Please sign in again.")
 
@@ -23,9 +23,12 @@ interface AuthApi {
 // All calls are serialized, including refresh rotation across activity recreation.
 class Session(private val api: AuthApi, private val store: RefreshStore) {
     private var access: String? = null
+    @Volatile var account: String? = null
+        private set
 
     private fun accept(tokens: Tokens): String {
         store.write(tokens.refresh)
+        account = tokens.account
         access = tokens.access
         return tokens.access
     }
@@ -42,6 +45,7 @@ class Session(private val api: AuthApi, private val store: RefreshStore) {
     }
 
     private fun expire(): Nothing {
+        account = null
         access = null
         store.clear()
         throw SignedOut()
@@ -52,7 +56,8 @@ class Session(private val api: AuthApi, private val store: RefreshStore) {
         return try {
             accept(api.refresh(token))
         } catch (e: ApiFailure) {
-            if (e.status in listOf(400, 401, 403)) expire()
+            if (e.status == 401 || e.code in setOf("ACCOUNT_DEACTIVATED", "INVALID_REFRESH_TOKEN",
+                    "REFRESH_TOKEN_EXPIRED", "REFRESH_TOKEN_REUSED")) expire()
             throw e
         }
     }
@@ -75,6 +80,7 @@ class Session(private val api: AuthApi, private val store: RefreshStore) {
     }
 
     @Synchronized fun logout() {
+        account = null
         access = null
         val previous = try { store.read() } finally { store.clear() }
         if (previous != null) api.logout(previous)

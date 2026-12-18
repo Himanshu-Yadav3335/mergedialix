@@ -16,6 +16,7 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 class CrmApplication : Application() {
+    internal val callSync by lazy { CallSync(this) }
     val api = CrmApi()
     val session by lazy { Session(api, TokenVault(this)) }
     val worker = Executors.newSingleThreadExecutor()
@@ -29,6 +30,7 @@ class MainActivity : Screen() {
     private var search = ""
     private var page = LeadPage(emptyList(), null)
     private var listPosition = 0
+    private var pendingLead: Lead? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -78,12 +80,21 @@ class MainActivity : Screen() {
     }
 
     private fun signIn(phoneMode: Boolean = false, sentTo: String? = null) {
+        if (crm.callSync.enabled) crm.callSync.pause()
+        pendingLead = null
         statuses = emptyMap()
         page = LeadPage(emptyList(), null)
         search = ""
         back = if (phoneMode) ({ signIn() }) else null
         header()
         content.label(if (sentTo == null) "Welcome back" else "Verify your number", 29, ink, true, 46)
+        if (crm.callSync.enabled) {
+            content.label("Call sync paused. Sign in with the same account to resume pending calls.", 14, muted, gap = 12)
+            content.action("Forget pending sync and selections", gap = 8) {
+                crm.callSync.disable()
+                signIn(phoneMode, sentTo)
+            }
+        }
         content.label(if (sentTo == null) "Sign in to your sales workspace." else
             "Enter the six-digit code for your registered phone.", 15, muted, gap = 8)
         val form = content.card(24)
@@ -130,6 +141,7 @@ class MainActivity : Screen() {
     }
 
     private fun logout() {
+        crm.callSync.disable()
         run({ crm.session.logout() }, {
             signIn()
             toast("Signed out locally. Server sign-out could not be confirmed.")
@@ -153,6 +165,7 @@ class MainActivity : Screen() {
                 content.action("Sign out", gap = 12) { logout() }
             }
         }) { (data, names) ->
+            if (initial) crm.callSync.restore(crm.session.account)
             statuses = names
             search = term
             page = if (after == null) data else LeadPage((page.items + data.items).distinctBy { it.id }, data.cursor)
@@ -168,6 +181,14 @@ class MainActivity : Screen() {
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign out") { _, _ -> logout() }.show()
         }
         content.label("Leads", 29, ink, true, 26)
+        if (crm.callSync.enabled) {
+            content.action("Stop all call sync", gap = 8) {
+                crm.callSync.disable()
+                showList()
+            }
+        } else {
+            content.label("Enable call sync from a lead’s primary phone.", 13, muted, gap = 8)
+        }
         val controls = content.row(14)
         val field = controls.input("Name or full phone", InputType.TYPE_CLASS_TEXT, gap = 0, weight = 1f)
         field.filters = arrayOf(InputFilter.LengthFilter(120))
@@ -227,6 +248,26 @@ class MainActivity : Screen() {
         card.label("Primary phone", 13, muted)
         card.label(item.phone, 21, ink, true, 6)
         card.action("Open dialler", true, 16) { dial(item.phone) }
+        val selected = crm.callSync.selected(item.phone)
+        card.action(if (selected) "Stop syncing this number" else "Sync business calls", gap = 10) {
+            if (selected) {
+                crm.callSync.remove(item.phone)
+                detail(item)
+            } else {
+                AlertDialog.Builder(this).setTitle("Sync future calls with this number?")
+                    .setMessage("Mergedialix reads your call log in the background. Only numbers you choose " +
+                        "are shared with your company, excluding your personal exclusion list. " +
+                        "This includes incoming, outgoing and missed calls, time and duration on either SIM. " +
+                        "No audio is collected. Stop here or sign out to stop syncing.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Allow sync") { _, _ ->
+                        if (crm.callSync.permitted()) enableSync(item) else {
+                            pendingLead = item
+                            requestPermissions(arrayOf(android.Manifest.permission.READ_CALL_LOG), 101)
+                        }
+                    }.show()
+            }
+        }
         if (item.alternate.isNotBlank()) {
             card.action("Dial " + item.alternate, gap = 10) { dial(item.alternate) }
         }
@@ -234,6 +275,21 @@ class MainActivity : Screen() {
         fields.value("Email", item.email)
         fields.value("Source", item.source)
         fields.value("Tags", item.tags.joinToString(" · "))
+    }
+
+    private fun enableSync(item: Lead) {
+        if (!crm.callSync.approve(item.phone, crm.session.account)) {
+            toast("Call sync unavailable. Check sign-in and call log permission.")
+        }
+        detail(item)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode != 101) return
+        val item = pendingLead ?: return
+        pendingLead = null
+        enableSync(item)
     }
 
     private fun LinearLayout.value(title: String, text: String) {

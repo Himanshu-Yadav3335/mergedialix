@@ -1,9 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application android:name=".CrmApplication" android:label="Mergedialix" android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction" android:fullBackupContent="@xml/backup"
         android:usesCleartextTraffic="false" android:icon="@drawable/brand"
         android:theme="@style/AppTheme">
+        <service android:name=".CallSyncJob" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true" />
         <activity android:name=".MainActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

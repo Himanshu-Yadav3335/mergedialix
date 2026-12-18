@@ -2,6 +2,8 @@ package com.mergedialix.mobile
 
 import android.net.Uri
 import org.json.JSONObject
+import org.json.JSONArray
+import java.time.Instant
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -56,7 +58,9 @@ class CrmApi : AuthApi {
 
     private fun authenticate(path: String, input: JSONObject): Tokens {
         val response = request("/auth/" + path, input)
-        return Tokens(response.getString("accessToken"), response.getString("refreshToken"))
+        val user = response.getJSONObject("user")
+        val account = user.getString("companyId") + "/" + user.getString("id")
+        return Tokens(response.getString("accessToken"), response.getString("refreshToken"), account)
     }
 
     override fun login(email: String, password: String) =
@@ -73,6 +77,25 @@ class CrmApi : AuthApi {
 
     override fun logout(token: String) {
         request("/auth/logout", JSONObject().put("refreshToken", token))
+    }
+
+    internal fun exclusions(access: String): Set<String> {
+        val numbers = request("/users/me/excluded-numbers", bearer = access).getJSONArray("numbers")
+        return (0 until numbers.length()).map { numbers.getString(it) }.toSet()
+    }
+
+    internal fun upload(access: String, calls: List<BusinessCall>): List<Receipt> {
+        val items = JSONArray()
+        for (call in calls) items.put(JSONObject()
+            .put("deviceCallId", call.deviceId).put("phone", call.phone)
+            .put("startedAt", Instant.ofEpochMilli(call.date).toString())
+            .put("direction", call.direction).put("durationSeconds", call.duration))
+        val results = request("/calls/sync", JSONObject().put("calls", items), access)
+            .getJSONArray("results")
+        return List(results.length()) {
+            val item = results.getJSONObject(it)
+            Receipt(item.getInt("index"), item.getString("deviceCallId"), item.getString("status"))
+        }
     }
 
     fun statuses(access: String): Map<String, String> {

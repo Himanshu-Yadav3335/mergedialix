@@ -21,7 +21,7 @@ class SessionTest {
     private val api = object : AuthApi {
         override fun login(email: String, password: String): Tokens {
             if (rejected) throw ApiFailure(401, "INVALID_CREDENTIALS", "Invalid")
-            return Tokens("initial", "first")
+            return Tokens("initial", "first", "company/rep")
         }
         override fun requestOtp(phone: String) { requested = true }
         override fun verifyOtp(phone: String, otp: String): Tokens {
@@ -33,7 +33,7 @@ class SessionTest {
             if (offline) throw IOException()
             if (rejected) throw ApiFailure(401, "INVALID_REFRESH_TOKEN", "Expired")
             check(token == "first")
-            return Tokens("renewed", "second")
+            return Tokens("renewed", "second", "company/rep")
         }
         override fun logout(token: String) {
             if (offline) throw IOException()
@@ -42,6 +42,55 @@ class SessionTest {
     }
     private val session = Session(api, store)
     private fun signIn() = session.login("test@example.com", "fixture")
+
+    @Test fun offlineRestartRecoversOnSameAccountWithoutSigningInAgain() {
+        signIn()
+        val restarted = Session(api, store)
+        offline = true
+        repeat(3) {
+            val failure = assertThrows(IOException::class.java) { restarted.authorized { it } }
+            assertEquals(SyncAction.RETRY, syncAction("company/rep", restarted.account, true, failure))
+            assertEquals("first", store.saved)
+        }
+        offline = false
+        assertEquals("renewed", restarted.authorized { it })
+        assertEquals(SyncAction.CONTINUE, syncAction("company/rep", restarted.account, true))
+        assertEquals("second", store.saved)
+    }
+
+    @Test fun invalidSessionPausesUntilSameAccountReturns() {
+        signIn()
+        val owner = requireNotNull(session.account)
+        rejected = true
+        val failure = assertThrows(SignedOut::class.java) {
+            session.authorized<Unit> { throw ApiFailure(401, "TOKEN_EXPIRED", "Expired") }
+        }
+        assertNull(session.account)
+        assertEquals(SyncAction.PAUSE, syncAction(owner, session.account, true, failure))
+        rejected = false
+        signIn()
+        assertEquals(SyncAction.CONTINUE, syncAction(owner, session.account, true))
+        session.logout()
+        assertNull(session.account)
+    }
+
+    @Test fun neverRestoresForDifferentUserCompanyOrRevokedPermission() {
+        assertEquals(SyncAction.CLEAR, syncAction("a/rep", "a/other", true))
+        assertEquals(SyncAction.CLEAR, syncAction("a/rep", "b/rep", true))
+        assertEquals(SyncAction.CLEAR, syncAction("a/rep", "a/rep", false, IOException()))
+        assertEquals(SyncAction.CLEAR, syncAction(null, "a/rep", true))
+    }
+
+    @Test fun temporaryRefreshFailureKeepsCheckpointEligibleForRetry() {
+        signIn()
+        val gateway = object : AuthApi by api {
+            override fun refresh(token: String): Tokens = throw ApiFailure(503, "UNAVAILABLE", "Offline")
+        }
+        val restarted = Session(gateway, store)
+        val failure = assertThrows(ApiFailure::class.java) { restarted.authorized { it } }
+        assertEquals(SyncAction.RETRY, syncAction("company/rep", restarted.account, true, failure))
+        assertEquals("first", store.saved)
+    }
 
     @Test fun invalidCredentialsLeaveNoSession() {
         rejected = true
