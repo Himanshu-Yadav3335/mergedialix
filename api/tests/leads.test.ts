@@ -107,6 +107,71 @@ describe('Step 3: Leads API', () => {
   let app: ReturnType<typeof createApp>;
   let s: Seed;
 
+  describe('CSV import', () => {
+    const url = BASE + '/import';
+    const row = { name: 'Sample', phone: '9876510789' };
+
+    it('normalizes numbers, skips duplicates, reports invalid rows and audits successful creates', async () => {
+      const rows = [row, { ...row, phone: '+919876510789' }, { ...row, phone: 'bad' },
+        { ...row, phone: s.leadRep1.phone }];
+      const response = await call('post', url, s.repA1).send({ rows }).expect(200);
+      expect(response.body.results).toEqual([
+        { status: 'created' }, { status: 'duplicate' },
+        { status: 'invalid', message: 'Invalid fields: phone' }, { status: 'duplicate' },
+      ]);
+      await runWithTenant(s.companyAId, async () => {
+        const lead = await LeadModel.findOne({ phone: '+919876510789' }).orFail();
+        expect(String(lead.ownerId)).toBe(String(s.repA1._id));
+        expect(String(lead.statusId)).toBe(String(s.statusA1._id));
+        expect(await AuditLogModel.countDocuments({ action: 'lead.create', entityId: lead._id })).toBe(1);
+      });
+    });
+
+    it('can replay a file across batches without creating extra leads or audit entries', async () => {
+      const rows = Array.from({ length: 12 }, (_, index) => ({
+        name: 'Import ' + index, phone: String(9876510800 + index),
+      }));
+      for (const status of ['created', 'duplicate']) {
+        for (const batch of [rows.slice(0, 10), rows.slice(10)]) {
+          await call('post', url, s.repA1).send({ rows: batch })
+            .expect(200, { results: batch.map(() => ({ status })) });
+        }
+      }
+      await runWithTenant(s.companyAId, async () => {
+        const leads = await LeadModel.find({ name: /^Import / }).select('_id').lean();
+        expect(leads).toHaveLength(12);
+        expect(await AuditLogModel.countDocuments({
+          action: 'lead.create', entityId: { $in: leads.map(lead => lead._id) },
+        })).toBe(12);
+      });
+    });
+
+    it('rejects foreign owners and statuses, and isolates duplicate checks by company', async () => {
+      const rows = [row];
+      await call('post', url, s.adminA).send({ rows, ownerId: s.repB._id }).expect(404);
+      await call('post', url, s.adminA).send({ rows, statusId: s.statusB._id }).expect(404);
+      for (const user of [s.adminA, s.adminB]) {
+        await call('post', url, user).send({ rows }).expect(200, { results: [{ status: 'created' }] });
+      }
+    });
+
+    it('honors rep and manager ownership limits', async () => {
+      const rows = [row];
+      await call('post', url, s.repA1).send({ rows, ownerId: s.repA4._id }).expect(403);
+      await call('post', url, s.managerA).send({ rows, ownerId: s.repA3._id }).expect(403);
+      await call('post', url, s.managerA).send({ rows, ownerId: s.repA1._id, statusId: s.statusA2._id })
+        .expect(200, { results: [{ status: 'created' }] });
+    });
+
+    it('requires authentication and rejects empty, oversized or unrecognized input', async () => {
+      await call('post', url).send({ rows: [row] }).expect(401);
+      for (const rows of [[], Array(11).fill(row), [{ ...row, companyId: s.companyBId }]]) {
+        await call('post', url, s.adminA).send({ rows }).expect(400);
+      }
+      await call('post', url, s.adminA).send({ rows: [row], companyId: s.companyBId }).expect(400);
+    });
+  });
+
   it('protects timeline access and rejects invalid pagination or tenant overrides', async () => {
     const path = BASE + '/' + s.leadRep1._id + '/timeline';
     await call('get', path).expect(401);
@@ -299,6 +364,40 @@ describe('Step 3: Leads API', () => {
       const res = await call('get', BASE, s.adminB);
       expect(res.status).toBe(200);
       expect(names(res)).toEqual(['Lead B']);
+    });
+
+    it('searches partial names within role and tenant scope', async () => {
+      for (const [user, expected] of [
+        [s.repA1, ['Lead Rep1']],
+        [s.managerA, ['Lead Rep1', 'Lead Rep2']],
+        [s.adminA, ['Lead Rep1', 'Lead Rep2', 'Lead Rep3']],
+      ] as const) {
+        const res = await call('get', BASE, user).query({ name: '  D rE  ' }).expect(200);
+        expect(names(res)).toEqual(expected);
+      }
+      const other = await call('get', BASE, s.adminB).query({ name: 'Lead' }).expect(200);
+      expect(names(other)).toEqual(['Lead B']);
+    });
+
+    it('treats special characters as text and rejects invalid search strings', async () => {
+      await makeLead(s.companyAId, s.repA1, s.statusA1, 'A+B [Sales].*', '+919876510195');
+      for (const name of ['a+b [', '.*']) {
+        const res = await call('get', BASE, s.repA1).query({ name }).expect(200);
+        expect(names(res)).toEqual(['A+B [Sales].*']);
+      }
+      for (const name of ['   ', 'x'.repeat(121), '\0']) {
+        await call('get', BASE, s.repA1).query({ name }).expect(400);
+      }
+    });
+
+    it('combines name and status across cursor pages', async () => {
+      const query = { name: 'rep', statusId: idOf(s.statusA1), limit: 1 };
+      const first = await call('get', BASE, s.adminA).query(query).expect(200);
+      expect(names(first)).toEqual(['Lead Rep2']);
+      const last = await call('get', BASE, s.adminA)
+        .query({ ...query, cursor: first.body.nextCursor }).expect(200);
+      expect(names(last)).toEqual(['Lead Rep3']);
+      expect(last.body.nextCursor).toBeNull();
     });
 
     it('filters by statusId, source, tag and exact phone', async () => {

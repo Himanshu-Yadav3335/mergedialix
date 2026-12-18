@@ -74,6 +74,7 @@ callSchema.plugin(tenantPlugin);
 
 callSchema.index({ repId: 1, deviceCallId: 1 }, { unique: true });
 callSchema.index({ companyId: 1, repId: 1, startedAt: -1 });
+callSchema.index({ companyId: 1, direction: 1, startedAt: -1 });
 callSchema.index({ leadId: 1, startedAt: -1 });
 
 export type Call = InferSchemaType<typeof callSchema>;

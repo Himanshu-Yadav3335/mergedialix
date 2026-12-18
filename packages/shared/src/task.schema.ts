@@ -43,12 +43,28 @@ export const updateTaskSchema = z
     message: 'At least one field is required',
   });
 
+const dateRange = { from: z.iso.date(), to: z.iso.date() };
+
+function validRange({ from, to }: { from?: string; to?: string }) {
+  if (!from || !to) return false;
+  const span = Date.parse(to) - Date.parse(from);
+  return span >= 0 && span <= 30 * 86_400_000;
+}
+
+export const calendarQuerySchema = z.strictObject(dateRange)
+  .refine(validRange, 'Choose a date range of 1 to 31 days');
+export type CalendarQuery = z.infer<typeof calendarQuerySchema>;
+export type CalendarCounts = Record<string, number>;
+
 export const listTasksQuerySchema = z.strictObject({
+  from: dateRange.from.optional(),
+  to: dateRange.to.optional(),
   due: z.enum(TASK_DUE_FILTERS).optional(),
   leadId: objectIdString.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().trim().min(1).max(128).optional(),
-});
+}).refine(query => (!query.from && !query.to) || (!query.due && validRange(query)),
+  'Use either due or a date range of 1 to 31 days');
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;

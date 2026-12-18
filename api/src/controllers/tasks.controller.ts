@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from '@mergedialix/shared';
+import type { CalendarQuery, CreateTaskInput, ListTasksQuery, UpdateTaskInput } from '@mergedialix/shared';
 import { UnauthorizedError } from '../errors/app-error';
 import type { ScopeAuth } from '../services/role-scope.service';
 import { defaultTasksService, TasksService } from '../services/tasks.service';
@@ -14,6 +14,10 @@ function requireAuth(req: Request): ScopeAuth {
 
 export function createTasksController(service: TasksService = defaultTasksService) {
   return {
+    calendar: asyncHandler(async (req: Request, res: Response) => {
+      res.json(await service.calendar(requireAuth(req), res.locals.query as CalendarQuery));
+    }),
+
     list: asyncHandler(async (req: Request, res: Response) => {
       const query = res.locals.query as ListTasksQuery;
       res.status(200).json(await service.list(requireAuth(req), query));

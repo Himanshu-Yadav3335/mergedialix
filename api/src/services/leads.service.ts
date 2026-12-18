@@ -1,4 +1,5 @@
 import mongoose, { Types, type ClientSession } from 'mongoose';
+import { createLeadSchema, type ImportLeadsInput, type ImportResult } from '@mergedialix/shared';
 import type {
   AssignLeadInput,
   CreateLeadInput,
@@ -184,6 +185,11 @@ export class LeadsService {
     const scope = await buildOwnerScopeFilter(auth, 'ownerId');
 
     const conditions: Array<Record<string, unknown>> = [scope];
+    if (query.name) {
+      // Search for literal text, including punctuation in company names.
+      const literal = query.name.replace(/[.*+?^${}()[\]\\]/g, '\\$&');
+      conditions.push({ name: { $regex: literal, $options: 'i' } });
+    }
     if (query.cursor) {
       conditions.push({ _id: { $gt: new Types.ObjectId(query.cursor) } });
     }
@@ -219,6 +225,32 @@ export class LeadsService {
 
   async get(auth: ScopeAuth, id: string): Promise<LeadResponse> {
     return toLeadResponse(await this.findScopedLead(auth, id, null));
+  }
+
+  async importRows(auth: ScopeAuth, input: ImportLeadsInput) {
+    const results: ImportResult[] = [];
+    // Each row uses the normal create transaction, including scope checks and the audit entry.
+    for (const row of input.rows) {
+      const parsed = createLeadSchema.safeParse(row);
+      if (!parsed.success) {
+        const fields = parsed.error.issues.map(issue => String(issue.path[0]));
+        results.push({ status: 'invalid', message: 'Invalid fields: ' + fields.join(', ') });
+        continue;
+      }
+      try {
+        await this.create(auth, { ...parsed.data, ownerId: input.ownerId, statusId: input.statusId });
+        results.push({ status: 'created' });
+      } catch (error) {
+        if (error instanceof ConflictError && error.code === 'PHONE_TAKEN') {
+          results.push({ status: 'duplicate' });
+        } else if (error instanceof AppError && ['INVALID_OWNER', 'INVALID_STATUS'].includes(error.code)) {
+          throw new NotFoundError('IMPORT_TARGET_NOT_FOUND', 'Owner or status unavailable');
+        } else {
+          throw error;
+        }
+      }
+    }
+    return { results };
   }
 
   /** Creates the lead and its audit entry in one transaction. */

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { login } from '@/lib/api';
+import { Brand } from '@/components/workspace-icons';
 
 const inputClass =
   'mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 focus:border-blue-600 focus:outline-none';
@@ -31,10 +32,10 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center px-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm"
+        className="panel w-full max-w-sm p-8"
       >
-        <h1 className="text-2xl font-semibold">Mergedialix</h1>
-        <p className="mt-1 text-sm text-slate-600">Track Calls. Manage Leads. Drive Sales.</p>
+        <Brand />
+        <h1 className="mt-7 text-xl font-semibold tracking-tight">Sign in to your workspace</h1>
         <label className="mt-6 block text-sm font-medium">
           Email
           <input
