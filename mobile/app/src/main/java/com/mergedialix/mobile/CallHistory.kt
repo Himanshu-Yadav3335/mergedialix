@@ -19,7 +19,8 @@ internal data class CallFilter(val leadId: String?, val direction: String = "") 
 
 internal data class CallRecord(
     val id: String, val leadId: String?, val phone: String, val direction: String,
-    val startedAt: Instant, val seconds: Int, val disposition: String, val note: String
+    val startedAt: Instant, val seconds: Int, val disposition: String, val note: String,
+    val deviceCallId: String = ""
 ) {
     fun changes(outcome: String, text: String): Map<String, String?> = buildMap {
         val clean = text.trim()
@@ -37,11 +38,11 @@ internal data class CallPage(val items: List<CallRecord> = emptyList(), val curs
 }
 
 internal data class FollowUp(val leadId: String, val title: String, val due: Instant, val note: String) {
-    fun validate(now: Instant): String? = when {
+    fun validate(now: Instant, originalDue: Instant? = null): String? = when {
         leadId.isBlank() -> "A linked lead is required."
         title.trim().length !in 1..200 -> "Enter a title of up to 200 characters."
         note.trim().length > 2000 -> "Use up to 2,000 characters for the note."
-        due <= now -> "Choose a future date and time."
+        due != originalDue && due <= now -> "Choose a future date and time."
         else -> null
     }
 

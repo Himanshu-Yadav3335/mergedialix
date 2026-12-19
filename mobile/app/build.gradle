@@ -13,10 +13,18 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1'
+        manifestPlaceholders = [appLabel: 'Mergedialix']
         buildConfigField 'String', 'API_URL', '"https://mergedialix.onrender.com/api/v1"'
     }
     buildFeatures { buildConfig true }
     buildTypes {
+        release {
+            if (providers.gradleProperty('pilotRelease').isPresent()) {
+                applicationIdSuffix '.pilot'
+                versionNameSuffix '-pilot'
+                manifestPlaceholders = [appLabel: 'Mergedialix Pilot']
+            }
+        }
         debug {
             if (providers.gradleProperty('localPreview').isPresent()) {
                 applicationIdSuffix '.preview'

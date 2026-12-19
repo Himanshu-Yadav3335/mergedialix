@@ -2,6 +2,8 @@ package com.mergedialix.mobile
 
 import android.net.Uri
 import org.json.JSONObject
+import org.json.JSONArray
+import java.time.Instant
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -13,7 +15,7 @@ data class LeadPage(val items: List<Lead>, val cursor: String?)
 
 private fun JSONObject.text(key: String) = if (isNull(key)) "" else getString(key)
 
-class CrmApi : AuthApi {
+class CrmApi internal constructor(private val reminders: ReminderStore? = null) : AuthApi {
     private fun request(path: String, body: JSONObject? = null, bearer: String? = null,
                         method: String = "POST"): JSONObject {
         val connection = URL(BuildConfig.API_URL + path).openConnection() as HttpURLConnection
@@ -49,7 +51,12 @@ class CrmApi : AuthApi {
                 }
                 throw ApiFailure(status, code, message)
             }
-            return connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+            val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+            if (body != null && (path == "/tasks" || path.startsWith("/tasks/"))) {
+                // A local notification failure must never cause a successful server write to be replayed.
+                runCatching { reminders?.changed(response.reminderTask()) }
+            }
+            return response
         } finally {
             connection.disconnect()
         }
@@ -57,7 +64,10 @@ class CrmApi : AuthApi {
 
     private fun authenticate(path: String, input: JSONObject): Tokens {
         val response = request("/auth/" + path, input)
-        return Tokens(response.getString("accessToken"), response.getString("refreshToken"))
+        val user = response.getJSONObject("user")
+        val account = user.getString("companyId") + "/" + user.getString("id")
+        reminders?.identify(account)
+        return Tokens(response.getString("accessToken"), response.getString("refreshToken"), account)
     }
 
     override fun login(email: String, password: String) =
@@ -79,7 +89,7 @@ class CrmApi : AuthApi {
     private fun call(row: JSONObject) = CallRecord(
         row.getString("id"), row.text("leadId").ifEmpty { null }, row.getString("phone"),
         row.getString("direction"), java.time.Instant.parse(row.getString("startedAt")),
-        row.getInt("durationSeconds"), row.text("disposition"), row.text("note")
+        row.getInt("durationSeconds"), row.text("disposition"), row.text("note"), row.text("deviceCallId")
     )
 
     internal fun calls(access: String, filter: CallFilter, cursor: String?): CallPage {
@@ -97,8 +107,71 @@ class CrmApi : AuthApi {
         return call(request("/calls/" + Uri.encode(record.id), body, access, "PATCH"))
     }
 
+    internal fun tasks(access: String, filter: TaskFilter, cursor: String?): TaskPage =
+        taskWindow(filter.day, cursor) { after ->
+            val query = Uri.Builder()
+            filter.params(after).forEach { (key, value) -> query.appendQueryParameter(key, value) }
+            val response = request("/tasks?" + query.build().encodedQuery, bearer = access)
+            val items = response.getJSONArray("items")
+            TaskPage(List(items.length()) { index ->
+                val row = items.getJSONObject(index)
+                TaskItem(row.getString("id"), row.getString("leadId"), row.getString("title"),
+                    java.time.Instant.parse(row.getString("dueAt")), row.text("note"), row.getString("status"))
+            }, response.text("nextCursor").ifEmpty { null })
+        }
+
+    internal fun changeTask(access: String, id: String, changes: Map<String, String?>) {
+        val body = JSONObject()
+        changes.forEach { (key, value) -> body.put(key, value ?: JSONObject.NULL) }
+        request("/tasks/" + Uri.encode(id), body, access, "PATCH")
+    }
+
+    internal fun completeTask(access: String, id: String) {
+        request("/tasks/" + Uri.encode(id) + "/complete", JSONObject(), access)
+    }
+
     internal fun schedule(access: String, task: FollowUp) {
         request("/tasks", JSONObject(task.fields()), access)
+    }
+
+    internal fun reminderTasks(access: String, leadId: String? = null, due: String? = null,
+                               visit: (ReminderTask) -> Boolean) {
+        val query = Uri.Builder().appendQueryParameter("limit", "100")
+        if (leadId != null) query.appendQueryParameter("leadId", leadId)
+        if (due != null) query.appendQueryParameter("due", due)
+        val base = query.build()
+        var cursor = ""
+        do {
+            val page = base.buildUpon()
+            if (cursor.isNotEmpty()) page.appendQueryParameter("cursor", cursor)
+            val response = request("/tasks?" + page.build().encodedQuery, bearer = access)
+            val items = response.getJSONArray("items")
+            for (index in 0 until items.length()) {
+                if (!visit(items.getJSONObject(index).reminderTask())) return
+            }
+            val next = response.text("nextCursor")
+            check(next.isEmpty() || next != cursor)
+            cursor = next
+        } while (cursor.isNotEmpty())
+    }
+
+    internal fun exclusions(access: String): Set<String> {
+        val numbers = request("/users/me/excluded-numbers", bearer = access).getJSONArray("numbers")
+        return (0 until numbers.length()).map { numbers.getString(it) }.toSet()
+    }
+
+    internal fun upload(access: String, calls: List<BusinessCall>): List<Receipt> {
+        val items = JSONArray()
+        for (call in calls) items.put(JSONObject()
+            .put("deviceCallId", call.deviceId).put("phone", call.phone)
+            .put("startedAt", Instant.ofEpochMilli(call.date).toString())
+            .put("direction", call.direction).put("durationSeconds", call.duration))
+        val results = request("/calls/sync", JSONObject().put("calls", items), access)
+            .getJSONArray("results")
+        return List(results.length()) {
+            val item = results.getJSONObject(it)
+            Receipt(item.getInt("index"), item.getString("deviceCallId"), item.getString("status"))
+        }
     }
 
     fun statuses(access: String): Map<String, String> {
@@ -119,6 +192,15 @@ class CrmApi : AuthApi {
     }
 
     fun detail(access: String, id: String) = lead(request("/leads/" + Uri.encode(id), bearer = access))
+
+    internal fun createLead(access: String, draft: LeadDraft): Lead {
+        try {
+            return lead(request("/leads", JSONObject(draft.fields()), access))
+        } catch (error: ApiFailure) {
+            val message = leadSaveError(error.code) ?: throw error
+            throw ApiFailure(error.status, error.code, message)
+        }
+    }
 
     private var supportsNameFilter = true
 

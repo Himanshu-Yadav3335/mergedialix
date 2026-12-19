@@ -3,26 +3,21 @@ package com.mergedialix.mobile
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.content.Intent
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
 import android.widget.LinearLayout
-import android.widget.Toast
-import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
-class CallsActivity : Screen() {
-    private val crm get() = application as CrmApplication
+class CallsActivity : CrmScreen() {
     private val directions = linkedMapOf("" to "All calls", "incoming" to "Incoming",
         "outgoing" to "Outgoing", "missed" to "Missed")
     private val time = DateTimeFormatter.ofPattern("d MMM yyyy · h:mm a").withZone(ZoneId.systemDefault())
     private var page = CallPage()
     private lateinit var filter: CallFilter
-    private var busy = false
     private var editing = false
     private var offset = 0
 
@@ -44,34 +39,6 @@ class CallsActivity : Screen() {
     private fun back() {
         if (!busy) {
             if (editing) history() else finish()
-        }
-    }
-
-    private fun notifyUser(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-
-    private fun <T> request(work: (String) -> T, failure: (String) -> Unit = ::notifyUser,
-                            done: (T) -> Unit) {
-        if (busy) return
-        busy = true
-        loading(true)
-        crm.worker.execute {
-            val result = runCatching { crm.session.authorized(work) }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                busy = false
-                loading(false)
-                result.fold(done) { error ->
-                    when (error) {
-                        is SignedOut -> {
-                            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                            finish()
-                        }
-                        is ApiFailure -> failure(error.message ?: "Request failed.")
-                        is IOException -> failure("Check your connection and try again.")
-                        else -> failure("Could not complete the request.")
-                    }
-                }
-            }
         }
     }
 
