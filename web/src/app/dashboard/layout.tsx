@@ -15,6 +15,7 @@ const links = [
   ['/dashboard/follow-ups', 'Follow-ups', 'calendar', 'Tasks'],
   ['/dashboard/team', 'Team activity', 'chart', 'Team'],
   ['/dashboard/leads/import', 'Import CSV', 'import', 'Import'],
+  ['/dashboard/members', 'Members', 'members', 'Users'],
 ] as const;
 
 export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -49,9 +50,10 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
           <button onClick={handleLogout} aria-label="Log out" className="p-2 text-slate-600 lg:hidden"><Icon name="logout" /></button>
         </div>
         <div className="hidden px-6 pt-5 pb-3 text-[11px] font-semibold tracking-widest text-slate-500 uppercase lg:block">Workspace</div>
-        <nav aria-label="Workspace" className="flex gap-1 px-2 pb-2 sm:px-3 sm:pb-3 lg:flex-col">
+        <nav aria-label="Workspace" className="flex gap-1 overflow-x-auto px-2 pb-2 sm:px-3 sm:pb-3 lg:flex-col">
           {links.map(([href, title, icon, short]) => {
             if (icon === 'chart' && !canViewTeam(user.role)) return null;
+            if (icon === 'members' && user.role !== 'admin') return null;
             return (
               <Link key={href} href={href} aria-label={title} aria-current={active?.[0] === href ? 'page' : undefined}
                 className="flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 aria-[current=page]:bg-blue-50 aria-[current=page]:font-semibold aria-[current=page]:text-blue-700 sm:flex-none sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-sm lg:gap-3 lg:py-3">
