@@ -7,8 +7,9 @@
 - Live API: https://mergedialix.onrender.com (Render).
 - Web: login, token refresh, lead list and filters, create/edit, lead detail with notes, tasks and reassign.
 - Admins can open Members at `/dashboard/members` to search and filter accounts, add or edit members, assign reps to managers, and deactivate accounts. The web release in `516c367` passed 22 tests, typecheck and production build.
-- Creating a member does not send an invitation or set a password. Account reactivation is unavailable in the dashboard.
-- All 263 API tests passed across 19 suites on Node 24. Both API typechecks, build and smoke test passed.
+- In `1fa6588`, admins can use Invite or Resend in Members for active accounts with an email and no password. Share the link privately. No email is sent automatically. Account reactivation is unavailable in the dashboard.
+- The member opens `/invite` using the full link, enters the invited email, sets a first password and signs in. Links work once for 24 hours. Replacement, deactivation or a change to email, phone or role invalidates the old link.
+- All 267 API tests across 19 suites and 23 web tests passed. API and web typechecks, both builds and the API smoke test passed. Browser checks used simulated API responses.
 - Full and production-only npm audits reported zero findings. The full audit previously reported 4 critical and 19 moderate findings.
 - Jest 30 and ts-jest are root development dependencies. Keep the glob and test-exclude overrides until upstream versions support patched releases. Recheck audit and coverage before removing them.
 
@@ -36,4 +37,4 @@ The integrated test run passed 260 API tests and 15 web tests.
 
 ## Next
 
-Employee invitations and first-time password setup are the next proposed slice (AUTH-3).
+Proposed next slice is automated invitation email delivery.
