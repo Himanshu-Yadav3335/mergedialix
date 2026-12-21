@@ -106,6 +106,74 @@ describe('Phase 2 C: Users API', () => {
     s = { companyAId, companyBId, adminA, adminA2, managerA, repA1, repA2, repA3, adminB, repB };
   });
 
+  describe('member invitations', () => {
+    const email = 'member@example.org';
+    const password = 'synthetic-test-password';
+    const accept = (token: string, extra = {}) =>
+      request(app).post('/api/v1/auth/accept-invitation').send({ token, email, password, ...extra });
+    const issue = (id: string, actor = s.adminA) =>
+      call('post', BASE + '/' + id + '/invite', actor).send({ email });
+
+    async function setup() {
+      const { body } = await call('post', BASE, s.adminA).send({
+        name: 'Member', phone: '+14155552671', role: 'rep', email,
+      }).expect(201);
+      expect(body.invitationStatus).toBe('ready');
+      const invitation = await issue(body.id).expect(201);
+      expect(invitation.headers['cache-control']).toBe('no-store');
+      return { id: body.id as string, token: invitation.body.token as string };
+    }
+
+    it('allows exactly one password setup and subsequent email login', async () => {
+      const { id, token } = await setup();
+      const list = await call('get', BASE, s.adminA);
+      expect(list.text).toContain('pending');
+      expect(list.text).not.toContain(token);
+      expect(list.text).not.toContain('invitationHash');
+      const attempts = await Promise.all([accept(token), accept(token)]);
+      expect(attempts.map(r => r.status).sort()).toEqual([204, 403]);
+      await issue(id).expect(409);
+      const login = await request(app).post('/api/v1/auth/login').send({ email, password }).expect(200);
+      expect(login.body.user.id).toBe(id);
+      expect((await call('get', BASE, s.adminA)).text).toContain('accepted');
+    });
+
+    it('rejects non-admins, foreign companies and access tokens used as invitations', async () => {
+      const { id, token } = await setup();
+      await issue(id, s.managerA).expect(403);
+      await issue(id, s.repA1).expect(403);
+      await issue(id, s.adminB).expect(404);
+      await accept(tokenFor(s.adminB)).expect(403);
+      const foreign = jwt.sign({ type: 'invitation', sub: id, companyId: s.companyBId }, env.JWT_ACCESS_SECRET);
+      await accept(foreign).expect(403);
+      await accept(token, { companyId: s.companyBId }).expect(400);
+      await request(app).get(BASE).set('Authorization', 'Bearer ' + token).expect(401);
+    });
+
+    it('invalidates replaced and expired links', async () => {
+      const { id, token } = await setup();
+      const next = await issue(id).expect(201);
+      await accept(token).expect(403);
+      await runWithTenant(s.companyAId, () => UserModel.updateOne({ _id: id },
+        { $set: { invitationExpiresAt: new Date(0) } }).exec());
+      await accept(next.body.token).expect(403);
+      expect((await call('get', BASE, s.adminA)).text).toContain('expired');
+    });
+
+    it('checks email, password length and account changes', async () => {
+      const { id, token } = await setup();
+      await accept(token, { email: 'wrong@example.org' }).expect(403);
+      await accept(token, { password: 'short' }).expect(400);
+      await accept(token, { password: 'é'.repeat(37) }).expect(400);
+      await call('patch', BASE + '/' + id, s.adminA).send({ role: 'manager' }).expect(200);
+      await accept(token).expect(403);
+      const next = await issue(id).expect(201);
+      await call('post', BASE + '/' + id + '/deactivate', s.adminA).expect(200);
+      await accept(next.body.token).expect(403);
+      await issue(id).expect(409);
+    });
+  });
+
   describe('GET /users', () => {
     it('admin lists the whole company, never another company, never password hashes', async () => {
       const res = await call('get', BASE, s.adminA);

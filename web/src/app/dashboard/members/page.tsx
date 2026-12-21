@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { UserResponse } from '@mergedialix/shared';
+import type { InvitationResponse, UserResponse } from '@mergedialix/shared';
 import { apiFetch } from '@/lib/api';
 import { buttonClass, errorText, inputClass } from '@/lib/leads';
-import { directory, memberInput } from '@/lib/members';
+import { directory, invitationLabel, memberInput } from '@/lib/members';
 import { useUser } from '@/lib/user-context';
 
 type Action = { kind: 'Add member'; member?: undefined } |
@@ -17,6 +17,12 @@ export default function MembersPage() {
 }
 
 function Directory({ self }: { self: string }) {
+  const [invite, setInvite] = useState<UserResponse | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [members, setMembers] = useState<UserResponse[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -68,14 +74,15 @@ function Directory({ self }: { self: string }) {
           <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
         </select>
       </div>
-      <div className="grid grid-cols-1 bg-slate-50 px-5 py-3 text-xs font-semibold text-slate-600 md:grid-cols-[2fr_1fr_1.2fr_1fr_9rem]">
+      <div className="grid grid-cols-1 bg-slate-50 px-5 py-3 text-xs font-semibold text-slate-600 md:grid-cols-[minmax(0,2fr)_1fr_1.2fr_8rem_9rem]">
         <span>Members ({visible.length} of {members.length})</span>
         {['Role','Manager','Status','Actions'].map(label => <span key={label} className="hidden md:block">{label}</span>)}
       </div>
       {!visible.length && <p className="p-8 text-center">No members match these filters.</p>}
       <ul>{visible.map(m => {
+        const label = invitationLabel(m, now);
         const manager = m.managerId ? byId.get(m.managerId) : undefined;
-        return <li key={m.id} className="grid grid-cols-2 items-center gap-y-3 border-t border-slate-100 px-5 py-4 md:grid-cols-[2fr_1fr_1.2fr_1fr_9rem]">
+        return <li key={m.id} className="grid grid-cols-2 items-center gap-y-3 border-t border-slate-100 px-5 py-4 md:grid-cols-[minmax(0,2fr)_1fr_1.2fr_8rem_9rem]">
           <div className="col-span-2 min-w-0 wrap-anywhere pr-3 md:col-span-1">
             <p className="font-semibold">{m.name}{self === m.id && ' (you)'}</p>
             <p className="text-xs text-slate-600">{m.phone}</p>
@@ -86,18 +93,86 @@ function Directory({ self }: { self: string }) {
             {m.role === 'rep' ? <><span className="md:hidden">Manager · </span>
               {manager?.name ?? 'Unassigned'}{manager && !manager.isActive && ' (inactive)'}</> : '—'}
           </span>
+          <div className="grid justify-items-start gap-1">
           <span className={'w-fit rounded-full px-2.5 py-1 text-xs font-medium ' + (m.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600')}>
             {m.isActive ? 'Active' : 'Inactive'}
           </span>
+          {label && <span className={'rounded-md px-2 py-1 text-xs ' +
+            (label === 'Link expired' ? 'bg-amber-50 text-amber-900' : 'bg-blue-50 text-blue-800')}>{label}</span>}
+          </div>
           {self !== m.id && <div className="flex flex-wrap gap-x-4 font-medium">
+            {label && m.invitationStatus !== 'accepted' &&
+              <button className="py-2 text-blue-700" onClick={() => setInvite(m)}>
+                {m.invitationStatus === 'ready' ? 'Invite' : 'Resend'}
+              </button>}
             <button className="py-2 text-blue-700" onClick={() => setAction({ kind: 'Edit member', member: m })}>Edit</button>
             {m.isActive && <button className="py-2 text-red-700" onClick={() => setAction({ kind: 'Deactivate member', member: m })}>Deactivate</button>}
           </div>}
         </li>;
       })}</ul>
     </section>
+    {invite && <InviteDialog member={invite} close={() => setInvite(null)}
+      issued={expiresAt => setMembers(rows => rows.map(row => row.id === invite.id
+        ? { ...row, invitationStatus: 'pending', invitationExpiresAt: expiresAt } : row))} />}
     {action && <MemberDialog action={action} members={members} close={() => setAction(null)} saved={saved} />}
   </>;
+}
+
+function InviteDialog({ member, close, issued }: {
+  member: UserResponse; close: () => void; issued: (expiresAt: string) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  async function generate() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await apiFetch<InvitationResponse>('/users/' + member.id + '/invite', {
+        method: 'POST', body: JSON.stringify({ email: member.email }),
+      });
+      setLink(location.origin + '/invite#' + result.token);
+      issued(result.expiresAt);
+    } catch (err) {
+      setMessage(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setMessage('Link copied.');
+    } catch {
+      setMessage('Select the link above and copy it manually.');
+    }
+  }
+
+  return <dialog ref={dialog} aria-labelledby="invite-title" onCancel={e => busy ? e.preventDefault() : close()}
+    className="m-auto w-[min(28rem,92vw)] rounded-2xl p-6 text-sm text-slate-900 shadow-xl backdrop:bg-slate-950/40">
+    <div className="grid gap-4 wrap-anywhere">
+      <h2 id="invite-title" className="text-xl font-bold">Invite {member.name}</h2>
+      <p className="rounded-lg bg-slate-50 p-3">{member.email} · {member.role}</p>
+      <p>Share this single-use link privately. It expires in 24 hours. No email is sent automatically.</p>
+      {link ? <input aria-label="Invitation link" className={inputClass} readOnly value={link} onFocus={e => e.target.select()} /> :
+        member.invitationStatus === 'pending' && <p className="text-amber-800">Creating a new link disables the previous one.</p>}
+      {message && <p role="status">{message}</p>}
+      <div className="flex justify-end gap-4">
+        <button disabled={busy} onClick={close}>{link ? 'Done' : 'Cancel'}</button>
+        <button disabled={busy} className={buttonClass} onClick={link ? copy : generate}>
+          {link ? 'Copy link' : busy ? 'Creating…' : 'Create link'}
+        </button>
+      </div>
+    </div>
+  </dialog>;
 }
 
 function Roles() {
@@ -152,7 +227,7 @@ function MemberDialog({ action, members, close, saved }: {
           {members.filter(m => m.role === 'manager' && m.id !== member?.id && (m.isActive || member?.managerId === m.id))
             .map(m => <option key={m.id} value={m.id}>{m.name} · {m.phone}{!m.isActive && ' (inactive)'}</option>)}
         </select></label>}
-        {!member && <p className="text-slate-600">Creating an account does not send an invitation.</p>}
+        {!member && <p className="text-slate-600">Add an email to create a private invitation link after saving.</p>}
       </>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       <div className="flex justify-end gap-4">

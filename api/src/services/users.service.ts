@@ -65,6 +65,11 @@ export function toUserResponse(user: UserDocument): UserResponse {
     role: user.role,
     ...(user.managerId ? { managerId: user.managerId.toString() } : {}),
     isActive: user.isActive,
+    ...(user.email && user.isActive && user.isSelected('passwordHash') ? {
+      invitationStatus: user.passwordHash ? 'accepted' : !user.invitationExpiresAt ? 'ready'
+        : user.invitationExpiresAt.getTime() > Date.now() ? 'pending' : 'expired',
+      invitationExpiresAt: user.invitationExpiresAt?.toISOString(),
+    } : {}),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
@@ -149,6 +154,7 @@ export class UsersService {
     }
 
     const rows = await UserModel.find(filter)
+      .select(auth.role === 'admin' ? '+passwordHash' : '')
       .sort({ _id: 1 })
       .limit(query.limit + 1)
       .exec();
@@ -198,7 +204,7 @@ export class UsersService {
 
     try {
       return await this.inCompanyTransaction(auth.companyId, async (session) => {
-        const user = await UserModel.findOne({ _id: userId }).session(session).exec();
+        const user = await UserModel.findOne({ _id: userId }).select('+passwordHash').session(session).exec();
         if (!user) {
           throw userNotFound();
         }
@@ -242,6 +248,10 @@ export class UsersService {
           user.managerId = new Types.ObjectId(input.managerId);
         }
 
+        if (user.isModified(['email', 'phone', 'role'])) {
+          user.set({ invitationHash: undefined, invitationExpiresAt: undefined });
+        }
+
         // Audit only when something really changed (setting the same value is not a change).
         const changed = user.isModified();
         await user.save({ session });
@@ -282,6 +292,7 @@ export class UsersService {
       }
 
       user.isActive = false;
+      user.set({ invitationHash: undefined, invitationExpiresAt: undefined });
       await user.save({ session });
 
       await RefreshTokenModel.updateMany(

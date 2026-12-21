@@ -1,3 +1,4 @@
+import { acceptInvitation } from '../services/invitations.service';
 import type { Request, Response } from 'express';
 import type {
   LoginInput,
@@ -11,6 +12,11 @@ import { asyncHandler } from '../utils/async-handler';
 
 export function createAuthController(authService: AuthService = defaultAuthService) {
   return {
+    acceptInvitation: asyncHandler(async (req: Request, res: Response) => {
+      await acceptInvitation(req.body);
+      res.status(204).end();
+    }),
+
     requestOtp: asyncHandler(async (req: Request, res: Response) => {
       const input = req.body as OtpRequestInput;
       const result = await authService.requestOtp(input);

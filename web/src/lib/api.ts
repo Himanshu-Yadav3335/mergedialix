@@ -1,4 +1,4 @@
-import type { AuthTokensResponse } from '@mergedialix/shared';
+import type { AcceptInvitationInput, AuthTokensResponse } from '@mergedialix/shared';
 
 const BASE = `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/api/v1`;
 const KEY = 'mdx_refresh';
@@ -88,6 +88,12 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
   }
   return read<T>(res);
+}
+
+export async function acceptInvitation(input: AcceptInvitationInput): Promise<void> {
+  return read<void>(await send('/auth/accept-invitation', {
+    method: 'POST', body: JSON.stringify(input),
+  }));
 }
 
 export async function login(email: string, password: string): Promise<AuthTokensResponse> {

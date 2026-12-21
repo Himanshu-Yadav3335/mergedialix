@@ -10,6 +10,21 @@ const emailSchema = z
   .max(254, 'Email is too long')
   .pipe(z.email('Invalid email address'));
 
+export const issueInvitationSchema = z.strictObject({ email: emailSchema });
+
+export const acceptInvitationSchema = z.strictObject({
+  token: z.string().min(1).max(1024),
+  email: emailSchema,
+  password: z.string().min(12, 'Use at least 12 characters.').max(128)
+    .refine(value => new TextEncoder().encode(value).length <= 72, 'Password exceeds 72 bytes.'),
+});
+
+export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
+export interface InvitationResponse {
+  token: string;
+  expiresAt: string;
+}
+
 export const createUserSchema = z.strictObject({
   name: z.string().trim().min(1, 'Name is required').max(120),
   phone: e164PhoneSchema,
@@ -46,6 +61,8 @@ export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 
 export interface UserResponse {
+  invitationStatus?: 'ready' | 'pending' | 'expired' | 'accepted';
+  invitationExpiresAt?: string;
   id: string;
   companyId: string;
   name: string;

@@ -1,3 +1,4 @@
+import { issueInvitation } from '../services/invitations.service';
 import type { Request, Response } from 'express';
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from '@mergedialix/shared';
 import { UnauthorizedError } from '../errors/app-error';
@@ -14,6 +15,11 @@ function requireAuth(req: Request): ScopeAuth {
 
 export function createUsersController(service: UsersService = defaultUsersService) {
   return {
+    invite: asyncHandler(async (req: Request, res: Response) => {
+      const invitation = await issueInvitation(requireAuth(req), String(req.params.id), req.body.email);
+      res.set('Cache-Control', 'no-store').status(201).json(invitation);
+    }),
+
     list: asyncHandler(async (req: Request, res: Response) => {
       const query = res.locals.query as ListUsersQuery;
       res.status(200).json(await service.list(requireAuth(req), query));

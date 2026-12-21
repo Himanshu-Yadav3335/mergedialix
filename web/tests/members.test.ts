@@ -1,11 +1,20 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { directory, memberInput } from '../src/lib/members';
+import { directory, invitationLabel, memberInput } from '../src/lib/members';
 
 const rep = {
   id: '1', name: 'Test Rep', role: 'rep', phone: '+14155552671', isActive: true,
   managerId: 'a'.repeat(24), companyId: '2', createdAt: '', updatedAt: '',
 } as const;
+
+test('invitation badges follow expiry and hide for inactive accounts', () => {
+  const member = { ...rep, invitationStatus: 'pending', invitationExpiresAt: new Date(100).toISOString() } as const;
+  assert.equal(invitationLabel(member, 99), 'Invite pending');
+  assert.equal(invitationLabel(member, 100), 'Link expired');
+  assert.equal(invitationLabel({ ...member, isActive: false }), '');
+  assert.equal(invitationLabel({ ...member, invitationStatus: 'accepted' }), 'Password set');
+  assert.equal(invitationLabel({ ...member, invitationStatus: 'ready' }), 'Not invited');
+});
 
 function form() {
   const data = new FormData();

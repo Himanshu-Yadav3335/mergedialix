@@ -15,6 +15,8 @@ export interface UserDocument extends Document {
   phone: string;
   email?: string;
   passwordHash?: string;
+  invitationHash?: string;
+  invitationExpiresAt?: Date;
   role: UserRole;
   managerId?: Types.ObjectId;
   /** E.164 numbers whose calls are never synced (CALL-6). Normalised and deduped on validate. */
@@ -49,6 +51,8 @@ const userSchema = new Schema<UserDocument>(
       trim: true,
       lowercase: true,
     },
+    invitationHash: { type: String, select: false },
+    invitationExpiresAt: Date,
     passwordHash: {
       type: String,
       select: false,

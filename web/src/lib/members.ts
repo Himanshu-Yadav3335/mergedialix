@@ -1,5 +1,14 @@
 import { createUserSchema, type UserResponse, type UserListResponse, type UpdateUserInput } from '@mergedialix/shared';
 
+export function invitationLabel(member: UserResponse, now = Date.now()) {
+  if (!member.isActive || !member.invitationStatus) return '';
+  if (member.invitationStatus === 'accepted') return 'Password set';
+  if (member.invitationStatus === 'ready') return 'Not invited';
+  if (member.invitationStatus === 'expired' ||
+      (member.invitationExpiresAt && Date.parse(member.invitationExpiresAt) <= now)) return 'Link expired';
+  return 'Invite pending';
+}
+
 export async function directory(fetchPage: (url: string) => Promise<UserListResponse>) {
   const members: UserResponse[] = [];
   let cursor: string | null = null;

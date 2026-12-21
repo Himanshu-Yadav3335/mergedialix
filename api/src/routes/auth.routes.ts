@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  acceptInvitationSchema,
   loginSchema,
   logoutSchema,
   otpRequestSchema,
@@ -14,6 +15,8 @@ import { AuthService, defaultAuthService } from '../services/auth.service';
 export function createAuthRouter(authService: AuthService = defaultAuthService): Router {
   const router = Router();
   const controller = createAuthController(authService);
+
+  router.post('/accept-invitation', authRateLimiter, validateBody(acceptInvitationSchema), controller.acceptInvitation);
 
   router.post(
     '/otp/request',
