@@ -1,12 +1,14 @@
-# Handoff (17 December 2026)
+# Handoff (21 December 2026)
 
 ## State
 
-- `main` is at `2b0d787`.
+- Local `main` includes the dependency fixes in `6531dda`, based on `9352e97`.
 - API: auth, users, leads, notes, tasks (with `leadId` filter), lead statuses, call sync, excluded numbers.
 - Live API: https://mergedialix.onrender.com (Render).
 - Web: login, token refresh, lead list and filters, create/edit, lead detail with notes, tasks and reassign.
-- Last full API test run: 239 passing.
+- All 263 API tests passed across 19 suites on Node 24. Both API typechecks, build and smoke test passed.
+- Full and production-only npm audits reported zero findings. The full audit previously reported 4 critical and 19 moderate findings.
+- Jest 30 and ts-jest are root development dependencies. Keep the glob and test-exclude overrides until upstream versions support patched releases. Recheck audit and coverage before removing them.
 
 ## Run the web app (PowerShell, port 3000)
 
