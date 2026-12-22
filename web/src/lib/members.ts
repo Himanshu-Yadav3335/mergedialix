@@ -1,4 +1,10 @@
-import { createUserSchema, type UserResponse, type UserListResponse, type UpdateUserInput } from '@mergedialix/shared';
+import { createUserSchema, type InvitationResponse, type UserResponse, type UserListResponse, type UpdateUserInput } from '@mergedialix/shared';
+
+export function invitationFeedback(status: InvitationResponse['emailStatus']) {
+  if (status === 'queued') return 'Invitation email queued. You can also share the same link privately.';
+  if (status === 'unconfirmed') return 'Email sending could not be confirmed. Copy this link and share it privately.';
+  return 'Copy this link and share it privately.';
+}
 
 export function invitationLabel(member: UserResponse, now = Date.now()) {
   if (!member.isActive || !member.invitationStatus) return '';

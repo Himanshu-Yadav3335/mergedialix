@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { InvitationResponse, UserResponse } from '@mergedialix/shared';
 import { apiFetch } from '@/lib/api';
 import { buttonClass, errorText, inputClass } from '@/lib/leads';
-import { directory, invitationLabel, memberInput } from '@/lib/members';
+import { directory, invitationFeedback, invitationLabel, memberInput } from '@/lib/members';
 import { useUser } from '@/lib/user-context';
 
 type Action = { kind: 'Add member'; member?: undefined } |
@@ -123,6 +123,8 @@ function InviteDialog({ member, close, issued }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [link, setLink] = useState('');
+  const [delivery, setDelivery] = useState<InvitationResponse['emailStatus']>();
+  const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => {
@@ -131,13 +133,15 @@ function InviteDialog({ member, close, issued }: {
     return () => element.close();
   }, []);
 
-  async function generate() {
+  async function generate(sendEmail: boolean) {
+    setSending(sendEmail);
     setBusy(true);
     setMessage('');
     try {
       const result = await apiFetch<InvitationResponse>('/users/' + member.id + '/invite', {
-        method: 'POST', body: JSON.stringify({ email: member.email }),
+        method: 'POST', body: JSON.stringify({ email: member.email, ...(sendEmail && { sendEmail }) }),
       });
+      setDelivery(result.emailStatus);
       setLink(location.origin + '/invite#' + result.token);
       issued(result.expiresAt);
     } catch (err) {
@@ -161,15 +165,25 @@ function InviteDialog({ member, close, issued }: {
     <div className="grid gap-4 wrap-anywhere">
       <h2 id="invite-title" className="text-xl font-bold">Invite {member.name}</h2>
       <p className="rounded-lg bg-slate-50 p-3">{member.email} · {member.role}</p>
-      <p>Share this single-use link privately. It expires in 24 hours. No email is sent automatically.</p>
-      {link ? <input aria-label="Invitation link" className={inputClass} readOnly value={link} onFocus={e => e.target.select()} /> :
-        member.invitationStatus === 'pending' && <p className="text-amber-800">Creating a new link disables the previous one.</p>}
-      {message && <p role="status">{message}</p>}
-      <div className="flex justify-end gap-4">
-        <button disabled={busy} onClick={close}>{link ? 'Done' : 'Cancel'}</button>
-        <button disabled={busy} className={buttonClass} onClick={link ? copy : generate}>
-          {link ? 'Copy link' : busy ? 'Creating…' : 'Create link'}
-        </button>
+      <p>The password setup link works once and expires in 24 hours.</p>
+      {link ? <>
+        <p role="status" className={'rounded-lg p-3 ' + (delivery === 'unconfirmed'
+          ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-900')}>
+          {invitationFeedback(delivery)}
+        </p>
+        <input aria-label="Invitation link" className={inputClass} readOnly value={link} onFocus={e => e.target.select()} />
+      </> : member.invitationStatus === 'pending' &&
+        <p className="text-amber-800">Sending an email or creating a new link disables the previous link.</p>}
+      {message && <p role="status" className={link ? 'text-slate-700' : 'text-red-700'}>{message}</p>}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <button className="mr-auto py-2" disabled={busy} onClick={close}>{link ? 'Done' : 'Cancel'}</button>
+        {link ? <button className={buttonClass} onClick={copy}>Copy link</button> : <>
+          <button disabled={busy} className="rounded-md border border-slate-300 px-3 py-2 font-medium"
+            onClick={() => generate(false)}>{busy && !sending ? 'Creating…' : 'Create link'}</button>
+          <button disabled={busy} className={buttonClass} onClick={() => generate(true)}>
+            {busy && sending ? 'Sending…' : member.invitationStatus === 'ready' ? 'Send invitation' : 'Resend email'}
+          </button>
+        </>}
       </div>
     </div>
   </dialog>;
@@ -227,7 +241,7 @@ function MemberDialog({ action, members, close, saved }: {
           {members.filter(m => m.role === 'manager' && m.id !== member?.id && (m.isActive || member?.managerId === m.id))
             .map(m => <option key={m.id} value={m.id}>{m.name} · {m.phone}{!m.isActive && ' (inactive)'}</option>)}
         </select></label>}
-        {!member && <p className="text-slate-600">Add an email to create a private invitation link after saving.</p>}
+        {!member && <p className="text-slate-600">Add an email to send an invitation or create a private link after saving.</p>}
       </>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       <div className="flex justify-end gap-4">

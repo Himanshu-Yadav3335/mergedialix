@@ -1,11 +1,17 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { directory, invitationLabel, memberInput } from '../src/lib/members';
+import { directory, invitationFeedback, invitationLabel, memberInput } from '../src/lib/members';
 
 const rep = {
   id: '1', name: 'Test Rep', role: 'rep', phone: '+14155552671', isActive: true,
   managerId: 'a'.repeat(24), companyId: '2', createdAt: '', updatedAt: '',
 } as const;
+
+test('email feedback distinguishes queued, unconfirmed and manual invitations', () => {
+  assert.match(invitationFeedback('queued'), /queued/);
+  assert.match(invitationFeedback('unconfirmed'), /could not be confirmed.*Copy/);
+  assert.equal(invitationFeedback(undefined), 'Copy this link and share it privately.');
+});
 
 test('invitation badges follow expiry and hide for inactive accounts', () => {
   const member = { ...rep, invitationStatus: 'pending', invitationExpiresAt: new Date(100).toISOString() } as const;

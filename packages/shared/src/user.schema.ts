@@ -10,7 +10,10 @@ const emailSchema = z
   .max(254, 'Email is too long')
   .pipe(z.email('Invalid email address'));
 
-export const issueInvitationSchema = z.strictObject({ email: emailSchema });
+export const issueInvitationSchema = z.strictObject({
+  email: emailSchema,
+  sendEmail: z.boolean().optional(),
+});
 
 export const acceptInvitationSchema = z.strictObject({
   token: z.string().min(1).max(1024),
@@ -21,6 +24,7 @@ export const acceptInvitationSchema = z.strictObject({
 
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 export interface InvitationResponse {
+  emailStatus?: 'queued' | 'unconfirmed';
   token: string;
   expiresAt: string;
 }

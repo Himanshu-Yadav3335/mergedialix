@@ -69,6 +69,11 @@ export const env = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   IS_PRODUCTION: isProduction,
   IS_TEST: isTest,
+  invitationEmail: {
+    apiKey: process.env.RESEND_API_KEY?.trim() ?? '',
+    from: process.env.INVITATION_FROM?.trim() ?? '',
+    origin: process.env.INVITATION_WEB_ORIGIN?.trim() ?? '',
+  },
   PORT: parsePort('PORT', 4000),
   TRUST_PROXY_HOPS: parseNonNegativeInt('TRUST_PROXY_HOPS', 0),
   LOG_LEVEL: parseLogLevel('LOG_LEVEL', isTest ? 'silent' : 'info'),

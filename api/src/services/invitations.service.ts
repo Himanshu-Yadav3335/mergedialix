@@ -7,6 +7,7 @@ import { env } from '../config/env';
 import { runWithTenant } from '../db/tenant-context';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors/app-error';
 import { UserModel } from '../models/user.model';
+import { invitationSender } from './invitation-email.service';
 import { writeAuditLog } from './audit-log.service';
 import type { ScopeAuth } from './role-scope.service';
 
@@ -14,11 +15,13 @@ const digest = (token: string) => createHash('sha256').update(token).digest('hex
 const invalid = () => new ForbiddenError('INVALID_INVITATION',
   'Check the invited email or ask your admin for a new link.');
 
-export async function issueInvitation(auth: ScopeAuth, id: string, email: string): Promise<InvitationResponse> {
+export async function issueInvitation(auth: ScopeAuth, id: string, email: string, sendEmail = false): Promise<InvitationResponse> {
   if (auth.role !== 'admin') throw new ForbiddenError('INSUFFICIENT_ROLE', 'Admin access required');
   if (!Types.ObjectId.isValid(id)) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
 
-  return mongoose.connection.transaction(async session => {
+  // Check configuration before replacing a working invitation.
+  const send = sendEmail ? invitationSender() : undefined;
+  const invitation = await mongoose.connection.transaction(async session => {
     const user = await UserModel.findById(id).select('+passwordHash').session(session).exec();
     if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
     if (!user.isActive || user.email !== email || user.passwordHash || user.id === auth.userId) {
@@ -36,6 +39,11 @@ export async function issueInvitation(auth: ScopeAuth, id: string, email: string
     }, session);
     return { token, expiresAt: user.invitationExpiresAt.toISOString() };
   });
+
+  // A transaction may be retried. Send only after commit and retain the same link for manual sharing.
+  if (!send) return invitation;
+  const queued = await send(email, invitation.token);
+  return { ...invitation, emailStatus: queued ? 'queued' : 'unconfirmed' };
 }
 
 export async function acceptInvitation({ token, email, password }: AcceptInvitationInput): Promise<void> {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, jest } from '@jest/globals';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -123,6 +123,71 @@ describe('Phase 2 C: Users API', () => {
       expect(invitation.headers['cache-control']).toBe('no-store');
       return { id: body.id as string, token: invitation.body.token as string };
     }
+
+    describe('email delivery', () => {
+      const send = (id: string, actor = s.adminA, address = email) =>
+        call('post', BASE + '/' + id + '/invite', actor).send({ email: address, sendEmail: true });
+
+      beforeEach(() => {
+        jest.replaceProperty(env, 'invitationEmail', {
+          apiKey: 'test-only', from: 'team@example.org', origin: 'https://dashboard.example.org',
+        });
+        jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('simulated timeout'));
+      });
+
+      afterEach(() => { jest.restoreAllMocks(); });
+
+      it('queues one branded email with the same single-use link as the manual fallback', async () => {
+        const fetchMock = jest.mocked(globalThis.fetch);
+        fetchMock.mockResolvedValueOnce(Response.json({ id: 'sample-id' }));
+        const { id, token } = await setup();
+        expect(fetchMock).not.toHaveBeenCalled();
+        const result = await send(id).expect(201);
+        expect(result.body.emailStatus).toBe('queued');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [endpoint, init] = fetchMock.mock.calls[0]!;
+        expect(endpoint).toBe('https://api.resend.com/emails');
+        const message = JSON.parse(String(init?.body));
+        expect(message.to).toEqual([email]);
+        expect(message.from).toBe('Mergedialix <team@example.org>');
+        const link = 'https://dashboard.example.org/invite#' + result.body.token;
+        expect(message.text).toContain(link);
+        expect(message.html).toContain('href="' + link + '"');
+        expect(message.html).toContain('Set password');
+        await accept(token).expect(403);
+        await accept(result.body.token).expect(204);
+      });
+
+      it('blocks foreign admins, managers, address substitution and client-supplied origins', async () => {
+        const { id } = await setup();
+        await send(id, s.adminB).expect(404);
+        await send(id, s.managerA).expect(403);
+        await send(id, s.adminA, 'other@example.org').expect(409);
+        await call('post', BASE + '/' + id + '/invite', s.adminA)
+          .send({ email, sendEmail: true, origin: 'https://other.example.org' }).expect(400);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      });
+
+      it('keeps the previous invitation valid when email is not configured', async () => {
+        const { id, token } = await setup();
+        jest.replaceProperty(env, 'invitationEmail', { apiKey: '', from: '', origin: '' });
+        await send(id).expect(503);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+        await accept(token).expect(204);
+      });
+
+      it('handles rejection and timeout without leaking provider errors or losing the link', async () => {
+        const { id } = await setup();
+        jest.mocked(globalThis.fetch).mockResolvedValueOnce(Response.json({ message: 'private-error' }, { status: 429 }));
+        const rejected = await send(id).expect(201);
+        expect(rejected.body.emailStatus).toBe('unconfirmed');
+        expect(rejected.text).not.toContain('private-error');
+        const timeout = await send(id).expect(201);
+        expect(timeout.body.emailStatus).toBe('unconfirmed');
+        expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+        await accept(timeout.body.token).expect(204);
+      });
+    });
 
     it('allows exactly one password setup and subsequent email login', async () => {
       const { id, token } = await setup();

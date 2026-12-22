@@ -1,6 +1,22 @@
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env';
 
+export const invitationEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: req => !req.body.sendEmail,
+  keyGenerator: req => String(req.auth?.userId),
+  handler: (_req, res) => {
+    res.status(429).json({
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many invitation emails. Try later or create a link.',
+      details: null,
+    });
+  },
+});
+
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,

@@ -16,7 +16,7 @@ function requireAuth(req: Request): ScopeAuth {
 export function createUsersController(service: UsersService = defaultUsersService) {
   return {
     invite: asyncHandler(async (req: Request, res: Response) => {
-      const invitation = await issueInvitation(requireAuth(req), String(req.params.id), req.body.email);
+      const invitation = await issueInvitation(requireAuth(req), String(req.params.id), req.body.email, req.body.sendEmail);
       res.set('Cache-Control', 'no-store').status(201).json(invitation);
     }),
 
