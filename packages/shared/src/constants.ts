@@ -11,6 +11,7 @@ export const taskStatusSchema = z.enum(TASK_STATUSES);
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
 export const MAX_EXCLUDED_NUMBERS = 500;
 export const AUDIT_ACTIONS = [
+  'company.register',
   'user.create',
   'user.invite',
   'user.password-reset',

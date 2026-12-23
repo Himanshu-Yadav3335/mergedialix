@@ -1,66 +1,58 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { registrationSchema, type RegistrationInput } from '@mergedialix/shared';
+import { requestRegistration } from '@/lib/api';
+import { buttonClass, errorText, inputClass } from '@/lib/leads';
 
 const fields = [
-  ['Company name', 'text', 'organization'],
-  ['Contact name', 'text', 'name'],
-  ['Work email', 'email', 'email'],
-  ['Mobile number (optional)', 'tel', 'tel'],
-  ['Team size', 'number', 'off'],
-  ['Industry', 'text', 'off'],
+  ['companyName', 'Company name', 'text', 'organization', 'Example Sales'],
+  ['name', 'Your full name', 'text', 'name', 'Full name'],
+  ['email', 'Work email', 'email', 'email', 'you@company.com'],
+  ['phone', 'Mobile number with country code', 'tel', 'tel', '+91 98765 43210'],
 ] as const;
 
-export function SetupForm({ contact }: { contact?: string }) {
-  const [draft, setDraft] = useState('');
-  const [status, setStatus] = useState('');
+export function SetupForm() {
+  const [details, setDetails] = useState<RegistrationInput>();
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  function prepare(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const lines = fields.flatMap(([label]) => {
-      const value = String(form.get(label) ?? '').trim();
-      return value ? [label + ': ' + value] : [];
-    });
-    setDraft(['Please help us set up a Mergedialix workspace.', ...lines].join('\n'));
+    if (busy) return;
+    const result = registrationSchema.safeParse(Object.fromEntries(new FormData(event.currentTarget)));
+    if (!result.success) return setError(result.error.issues[0]?.message ?? 'Check your details.');
+    setBusy(true);
+    setError('');
+    try {
+      await requestRegistration(result.data);
+      setDetails(result.data);
+      setSent(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return (
-    <section className="panel p-6">
-      <h2 className="text-xl font-bold">Set up a new company</h2>
-      <p className="my-3 text-sm leading-relaxed text-slate-600">
-        Prepare a request to share with {contact || 'your Mergedialix contact'}. Setup is manual. Nothing is sent or saved by this form.
-      </p>
-      <form method="post" onSubmit={prepare} hidden={!!draft}>
-        {fields.map(([label, type, autoComplete]) => (
-          <label key={label} className="mb-3 block text-sm font-medium">{label}
-            <input className="mt-1 block w-full rounded-lg border border-slate-300 p-2" name={label}
-              type={type} required={type !== 'tel'} autoComplete={autoComplete} maxLength={120}
-              min={type === 'number' ? 1 : undefined} max={type === 'number' ? 1000000 : undefined}
-              pattern={type === 'text' ? '.*\\S.*' : type === 'tel' ? '[+]?[0-9]{7,15}' : undefined}
-              title={type === 'tel' ? 'Enter 7 to 15 digits with an optional leading +' : undefined} />
-          </label>
-        ))}
-        <button className="mt-2 rounded-lg bg-slate-950 px-4 py-3 font-semibold text-white">Review request</button>
-      </form>
-      {draft && (
-        <div>
-          <textarea aria-label="Setup request" readOnly value={draft} rows={9} className="w-full rounded-lg bg-slate-50 p-3 text-sm" />
-          <div className="mt-4 flex flex-wrap items-center gap-4 font-semibold text-blue-700">
-            {contact && <a href={'mailto:' + contact + '?subject=Workspace%20setup&body=' + encodeURIComponent(draft)}>Open email app</a>}
-            <button onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(draft);
-                setStatus('Copied. Share the request with your Mergedialix contact.');
-              } catch {
-                setStatus('Select the request above and copy it manually.');
-              }
-            }}>Copy request</button>
-            <button onClick={() => { setDraft(''); setStatus(''); }}>Edit</button>
-          </div>
-          <p role="status" className="mt-3 text-sm">{status}</p>
-        </div>
-      )}
-    </section>
-  );
+  return <section className="panel min-w-0 p-6 text-sm sm:p-8">
+    {sent && details ? <div className="grid gap-4 leading-relaxed">
+      <h2 role="status" className="text-xl font-semibold">Check your email</h2>
+      <p className="wrap-anywhere">If <strong>{details.email}</strong> is available, a verification link will arrive shortly. Open it within 30 minutes to set your password.</p>
+      <p className="text-slate-600">Already have an account? <Link className="font-semibold text-blue-700" href="/login">Sign in</Link> or <Link className="font-semibold text-blue-700" href="/forgot-password">reset your password</Link>.</p>
+      <button className="justify-self-start font-semibold text-blue-700" onClick={() => setSent(false)}>Edit details or resend</button>
+    </div> : <form method="post" onSubmit={submit} className="grid gap-4">
+      <h2 className="text-xl font-semibold">Company and admin details</h2>
+      {fields.map(([name, label, type, autoComplete, placeholder]) =>
+        <label key={name} className="font-medium">{label}
+          <input className={inputClass + ' mt-1 font-normal'} name={name} type={type} autoComplete={autoComplete}
+            required maxLength={type === 'email' ? 254 : type === 'tel' ? 25 : 120}
+            defaultValue={details?.[name]} placeholder={placeholder} />
+        </label>)}
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      <button className={buttonClass + ' mt-1 py-3'} disabled={busy}>{busy ? 'Requesting…' : 'Send verification email'}</button>
+    </form>}
+  </section>;
 }

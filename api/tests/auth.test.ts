@@ -10,6 +10,9 @@ import { runWithTenant, runWithoutTenant } from '../src/db/tenant-context';
 import { NotFoundError, TenantContextError } from '../src/errors/app-error';
 import { authenticate } from '../src/middleware/auth.middleware';
 import { tenantMiddleware } from '../src/middleware/tenant.middleware';
+import { RegistrationModel } from '../src/models/registration.model';
+import { LeadStatusModel } from '../src/models/lead-status.model';
+import { DEFAULT_LEAD_STATUSES } from '../src/services/seed.service';
 import { CompanyModel } from '../src/models/company.model';
 import { OtpCodeModel } from '../src/models/otp-code.model';
 import { RefreshTokenModel } from '../src/models/refresh-token.model';
@@ -167,6 +170,109 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
 
     userAId = userA._id.toString();
     userBId = userB._id.toString();
+  });
+
+  describe('Company registration', () => {
+    const base = '/api/v1/auth/register';
+    const password = 'workspace-owner-password';
+    const details = { companyName: 'Example Sales', name: 'Example Owner', phone: '+14155552671' };
+    const complete = (token: string, extra = {}) =>
+      request(app).post(base + '/complete').send({ token, password, ...extra });
+    const review = (token: string, extra = {}) =>
+      request(app).post(base + '/review').send({ token, ...extra });
+
+    beforeEach(async () => {
+      await RegistrationModel.syncIndexes();
+      jest.replaceProperty(env, 'invitationEmail', {
+        apiKey: 'mock', from: 'team@example.org', origin: 'https://dashboard.example.org',
+      });
+      jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ id: 'mock' }));
+      jest.spyOn(authService, 'register');
+    });
+    afterEach(() => { jest.restoreAllMocks(); });
+
+    async function register(email: string) {
+      await request(app).post(base).send({ ...details, email }).expect(202, { accepted: true });
+      await jest.mocked(authService.register).mock.results.at(-1)?.value;
+    }
+
+    async function link(email: string) {
+      await register(email);
+      const init = jest.mocked(globalThis.fetch).mock.calls.at(-1)?.[1];
+      const message = JSON.parse(String(init?.body));
+      expect(message.to).toEqual([email.toLowerCase()]);
+      expect(message.text).toContain('https://dashboard.example.org/onboarding/verify#');
+      const token = String(message.text).split('#')[1]!.split(/\s/)[0]!;
+      expect(message.html).toContain('#' + token);
+      return token;
+    }
+
+    it('creates only after verification, signs in one free admin and seeds only their pipeline', async () => {
+      const email = 'owner@example.org';
+      const token = await link(email.toUpperCase());
+      expect(await CompanyModel.countDocuments()).toBe(2);
+      await review(token).expect(200, { ...details, email });
+      await review(token).expect(200);
+      await complete(token, { password: 'short' }).expect(400);
+      const results = await Promise.all([complete(token), complete(token)]);
+      expect(results.map(r => r.status).sort()).toEqual([201, 403]);
+      const { user, accessToken, refreshToken } = results.find(r => r.status === 201)!.body;
+      expect(user).toMatchObject({ role: 'admin', name: details.name, email });
+      expect([companyAId, companyBId]).not.toContain(user.companyId);
+      expect(await CompanyModel.countDocuments()).toBe(3);
+      expect(await CompanyModel.findById(user.companyId).lean()).toMatchObject({ name: details.companyName, plan: 'free' });
+      await runWithTenant(user.companyId, async () => {
+        expect(await UserModel.countDocuments()).toBe(1);
+        const stages = await LeadStatusModel.find().sort({ position: 1 }).lean();
+        expect(stages.map(s => s.name)).toEqual([...DEFAULT_LEAD_STATUSES]);
+      });
+      await request(app).get('/api/v1/_test/tenant-users/' + userAId).set('Authorization', 'Bearer ' + accessToken).expect(404);
+      await request(app).post('/api/v1/auth/refresh').send({ refreshToken }).expect(200);
+      await request(app).post('/api/v1/auth/login').send({ email, password }).expect(200);
+      await review(token).expect(403);
+    });
+
+    it('rejects client-selected tenants, plans, roles and tokens for other purposes', async () => {
+      const email = 'blocked@example.org';
+      for (const extra of [{ companyId: companyAId }, { role: 'admin' }, { plan: 'growth' }]) {
+        await request(app).post(base).send({ ...details, email, ...extra }).expect(400);
+      }
+      const token = await link(email);
+      await review(token, { companyId: companyBId }).expect(400);
+      await complete(token, { companyId: companyAId }).expect(400);
+      await complete(token, { email: userBEmail }).expect(400);
+      const foreign = jwt.sign({ type: 'registration', companyId: companyBId }, env.JWT_ACCESS_SECRET);
+      await review(foreign).expect(403);
+      await complete(foreign).expect(403);
+      await request(app).get('/api/v1/users').set('Authorization', 'Bearer ' + token).expect(401);
+      await request(app).post('/api/v1/auth/reset-password').send({ token, password }).expect(403);
+      expect(await CompanyModel.countDocuments()).toBe(2);
+    });
+
+    it('returns the same public response for existing users without changing their membership', async () => {
+      await register(userAEmail);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(await CompanyModel.countDocuments()).toBe(2);
+      await request(app).post('/api/v1/auth/login').send({ email: userAEmail, password: userAPassword }).expect(200);
+    });
+
+    it('rolls back the second company if two links are issued for one email', async () => {
+      const email = 'twice@example.org';
+      const first = await link(email);
+      const second = await link(email);
+      await complete(first).expect(201);
+      await complete(second).expect(409);
+      expect(await CompanyModel.countDocuments()).toBe(3);
+    });
+
+    it('rejects expired pending requests even before the TTL cleanup', async () => {
+      const token = await link('expired@example.org');
+      const { companyId } = jwt.verify(token, env.JWT_ACCESS_SECRET) as jwt.JwtPayload;
+      await runWithTenant(companyId, () => RegistrationModel.updateOne({}, { $set: { expiresAt: new Date(0) } }).exec());
+      await review(token).expect(403);
+      await complete(token).expect(403);
+      expect(await CompanyModel.countDocuments()).toBe(2);
+    });
   });
 
   describe('Password recovery', () => {

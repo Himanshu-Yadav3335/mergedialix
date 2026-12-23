@@ -1,9 +1,12 @@
+import { createWorkspace, startRegistration } from './registration.service';
 import { sendPasswordReset } from './password-reset.service';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type {
   AuthTokensResponse,
+  RegistrationInput,
+  CompleteRegistrationInput,
   LoginInput,
   LogoutInput,
   OtpRequestInput,
@@ -242,6 +245,16 @@ export class AuthService {
     return runWithoutTenant('auth:email-login-lookup', () =>
       UserModel.findOne({ email }).select('+passwordHash').exec(),
     );
+  }
+
+  async register(input: RegistrationInput, send: (email: string, token: string) => Promise<boolean>) {
+    if (await this.findPasswordAccount(input.email)) return;
+    await startRegistration(input, send);
+  }
+
+  async completeRegistration(input: CompleteRegistrationInput): Promise<AuthTokensResponse> {
+    const admin = await createWorkspace(input);
+    return runWithTenant(admin.companyId.toString(), () => this.issueTokens(admin));
   }
 
   async requestPasswordReset(email: string): Promise<void> {

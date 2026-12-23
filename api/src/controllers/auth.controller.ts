@@ -1,3 +1,5 @@
+import { reviewRegistration } from '../services/registration.service';
+import { accountSender } from '../services/invitation-email.service';
 import { resetPassword } from '../services/password-reset.service';
 import { logError } from '../utils/logger';
 import { acceptInvitation } from '../services/invitations.service';
@@ -14,6 +16,25 @@ import { asyncHandler } from '../utils/async-handler';
 
 export function createAuthController(authService: AuthService = defaultAuthService) {
   return {
+    register: asyncHandler(async (req: Request, res: Response) => {
+      const send = accountSender('onboarding/verify');
+      // Do not reveal existing membership via response content or delivery latency.
+      res.set('Cache-Control', 'no-store').status(202).json({ accepted: true });
+      try {
+        await authService.register(req.body, send);
+      } catch {
+        logError('registration_request_failed');
+      }
+    }),
+
+    review: asyncHandler(async (req: Request, res: Response) => {
+      res.set('Cache-Control', 'no-store').json(await reviewRegistration(req.body.token));
+    }),
+
+    complete: asyncHandler(async (req: Request, res: Response) => {
+      res.set('Cache-Control', 'no-store').status(201).json(await authService.completeRegistration(req.body));
+    }),
+
     forgotPassword: asyncHandler(async (req: Request, res: Response) => {
       // Respond before account lookup so email delivery timing cannot disclose membership.
       res.set('Cache-Control', 'no-store').status(202).json({ accepted: true });

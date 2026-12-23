@@ -1,4 +1,4 @@
-import type { ResetPasswordInput, AcceptInvitationInput, AuthTokensResponse } from '@mergedialix/shared';
+import type { RegistrationInput, CompleteRegistrationInput, ResetPasswordInput, AcceptInvitationInput, AuthTokensResponse } from '@mergedialix/shared';
 
 const BASE = `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/api/v1`;
 const KEY = 'mdx_refresh';
@@ -88,6 +88,21 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
   }
   return read<T>(res);
+}
+
+export async function requestRegistration(details: RegistrationInput): Promise<void> {
+  await read(await send('/auth/register', { method: 'POST', body: JSON.stringify(details) }));
+}
+
+export async function reviewRegistration(token: string): Promise<RegistrationInput> {
+  return read<RegistrationInput>(await send('/auth/register/review', {
+    method: 'POST', body: JSON.stringify({ token }),
+  }));
+}
+
+export async function completeRegistration(input: CompleteRegistrationInput): Promise<void> {
+  const response = await send('/auth/register/complete', { method: 'POST', body: JSON.stringify(input) });
+  save(await read<AuthTokensResponse>(response));
 }
 
 export async function forgotPassword(email: string): Promise<void> {

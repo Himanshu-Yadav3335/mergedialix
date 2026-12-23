@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import {
   acceptInvitationSchema,
+  registrationSchema,
+  registrationLinkSchema,
+  completeRegistrationSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   loginSchema,
@@ -10,13 +13,18 @@ import {
   refreshTokenSchema,
 } from '@mergedialix/shared';
 import { createAuthController } from '../controllers/auth.controller';
-import { recoveryEmailLimiter, authRateLimiter, otpRequestRateLimiter } from '../middleware/rate-limit.middleware';
+import { registrationEmailLimiter, recoveryEmailLimiter, authRateLimiter, otpRequestRateLimiter } from '../middleware/rate-limit.middleware';
 import { validateBody } from '../middleware/validate.middleware';
 import { AuthService, defaultAuthService } from '../services/auth.service';
 
 export function createAuthRouter(authService: AuthService = defaultAuthService): Router {
   const router = Router();
   const controller = createAuthController(authService);
+
+  router.post('/register', authRateLimiter, validateBody(registrationSchema),
+    registrationEmailLimiter, controller.register);
+  router.post('/register/review', authRateLimiter, validateBody(registrationLinkSchema), controller.review);
+  router.post('/register/complete', authRateLimiter, validateBody(completeRegistrationSchema), controller.complete);
 
   router.post('/forgot-password', authRateLimiter, validateBody(forgotPasswordSchema),
     recoveryEmailLimiter, controller.forgotPassword);

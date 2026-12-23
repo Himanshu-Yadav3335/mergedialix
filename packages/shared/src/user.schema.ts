@@ -10,6 +10,14 @@ const emailSchema = z
   .max(254, 'Email is too long')
   .pipe(z.email('Invalid email address'));
 
+export const registrationSchema = z.strictObject({
+  companyName: z.string().trim().min(1, 'Enter a company name.').max(120),
+  name: z.string().trim().min(1, 'Enter your name.').max(120),
+  email: emailSchema,
+  phone: e164PhoneSchema,
+});
+export type RegistrationInput = z.infer<typeof registrationSchema>;
+
 export const issueInvitationSchema = z.strictObject({
   email: emailSchema,
   sendEmail: z.boolean().optional(),
@@ -21,6 +29,10 @@ export const acceptInvitationSchema = z.strictObject({
   password: z.string().min(12, 'Use at least 12 characters.').max(128)
     .refine(value => new TextEncoder().encode(value).length <= 72, 'Password exceeds 72 bytes.'),
 });
+
+export const registrationLinkSchema = acceptInvitationSchema.pick({ token: true });
+export const completeRegistrationSchema = acceptInvitationSchema.pick({ token: true, password: true });
+export type CompleteRegistrationInput = z.infer<typeof completeRegistrationSchema>;
 
 export const forgotPasswordSchema = z.strictObject({ email: emailSchema });
 export const resetPasswordSchema = acceptInvitationSchema.pick({ token: true, password: true });
