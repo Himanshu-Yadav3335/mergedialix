@@ -13,6 +13,7 @@ export const MAX_EXCLUDED_NUMBERS = 500;
 export const AUDIT_ACTIONS = [
   'user.create',
   'user.invite',
+  'user.password-reset',
   'user.accept-invitation',
   'user.update',
   'user.deactivate',

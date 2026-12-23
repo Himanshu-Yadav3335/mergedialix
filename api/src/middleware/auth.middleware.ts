@@ -12,6 +12,7 @@ interface AccessTokenPayload {
   companyId?: unknown;
   role?: unknown;
   type?: unknown;
+  sessionVersion?: unknown;
 }
 
 export async function authenticate(
@@ -62,11 +63,16 @@ export async function authenticate(
 
     // AUTH-4: Verify user is still active in their company on every authenticated request
     const user = await runWithTenant(companyId, () =>
-      UserModel.findOne({ _id: userId }).select('_id companyId role isActive').lean().exec(),
+      UserModel.findOne({ _id: userId }).select('_id companyId role isActive sessionVersion').lean().exec(),
     );
 
     if (!user) {
       throw new UnauthorizedError('INVALID_TOKEN', 'User account not found');
+    }
+
+    // Tokens issued before session versioning belong to version zero.
+    if ((decoded.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
+      throw new UnauthorizedError('SESSION_EXPIRED', 'Sign in again to continue');
     }
 
     if (!user.isActive) {

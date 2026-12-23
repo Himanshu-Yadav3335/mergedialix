@@ -22,6 +22,10 @@ export const acceptInvitationSchema = z.strictObject({
     .refine(value => new TextEncoder().encode(value).length <= 72, 'Password exceeds 72 bytes.'),
 });
 
+export const forgotPasswordSchema = z.strictObject({ email: emailSchema });
+export const resetPasswordSchema = acceptInvitationSchema.pick({ token: true, password: true });
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
 export type AcceptInvitationInput = z.infer<typeof acceptInvitationSchema>;
 export interface InvitationResponse {
   emailStatus?: 'queued' | 'unconfirmed';

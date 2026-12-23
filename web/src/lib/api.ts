@@ -1,4 +1,4 @@
-import type { AcceptInvitationInput, AuthTokensResponse } from '@mergedialix/shared';
+import type { ResetPasswordInput, AcceptInvitationInput, AuthTokensResponse } from '@mergedialix/shared';
 
 const BASE = `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/api/v1`;
 const KEY = 'mdx_refresh';
@@ -88,6 +88,15 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
   }
   return read<T>(res);
+}
+
+export async function forgotPassword(email: string): Promise<void> {
+  await read(await send('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }));
+}
+
+export async function resetPassword(input: ResetPasswordInput): Promise<void> {
+  await read(await send('/auth/reset-password', { method: 'POST', body: JSON.stringify(input) }));
+  clearSession();
 }
 
 export async function acceptInvitation(input: AcceptInvitationInput): Promise<void> {

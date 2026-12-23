@@ -1,5 +1,16 @@
+import { createHash } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env';
+
+export const recoveryEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  keyGenerator: req => createHash('sha256').update(req.body.email).digest('hex'),
+  standardHeaders: false,
+  legacyHeaders: false,
+  // Match the normal response, even for unknown accounts.
+  handler: (_req, res) => { res.set('Cache-Control', 'no-store').status(202).json({ accepted: true }); },
+});
 
 export const invitationEmailLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

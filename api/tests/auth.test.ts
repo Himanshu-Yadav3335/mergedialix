@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { describe, it, expect, beforeAll, beforeEach, jest } from '@jest/globals';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, jest } from '@jest/globals';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
@@ -167,6 +167,105 @@ describe('Step 2: Auth (OTP, Login, Refresh, Logout) & Tenant Middleware', () =>
 
     userAId = userA._id.toString();
     userBId = userB._id.toString();
+  });
+
+  describe('Password recovery', () => {
+    const password = 'New-test-password-123';
+    const reset = (token: string, extra = {}) =>
+      request(app).post('/api/v1/auth/reset-password').send({ token, password, ...extra });
+    const forgot = (email: string, extra = {}) =>
+      request(app).post('/api/v1/auth/forgot-password').send({ email, ...extra });
+    const login = (email: string, password: string) =>
+      request(app).post('/api/v1/auth/login').send({ email, password });
+    const access = (token: string) => request(app).get('/api/v1/_test/tenant-users')
+      .set('Authorization', 'Bearer ' + token);
+    const refresh = (refreshToken: string) =>
+      request(app).post('/api/v1/auth/refresh').send({ refreshToken });
+
+    beforeEach(() => {
+      jest.replaceProperty(env, 'invitationEmail', {
+        apiKey: 'mock', from: 'team@example.org', origin: 'https://dashboard.example.org',
+      });
+      jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ id: 'mock' }));
+    });
+    afterEach(() => { jest.restoreAllMocks(); });
+
+    function lastToken() {
+      const init = jest.mocked(globalThis.fetch).mock.calls.at(-1)?.[1];
+      const message = JSON.parse(String(init?.body));
+      expect(message.to).toEqual([userAEmail]);
+      expect(message.html).toContain('Reset password');
+      expect(message.text).toContain('https://dashboard.example.org/reset-password#');
+      const token = String(message.text).split('#')[1]!.split(/\s/)[0]!;
+      expect(message.html).toContain('#' + token);
+      return token;
+    }
+
+    it('uses a generic response and never allows a caller to select a tenant', async () => {
+      const calls = jest.spyOn(authService, 'requestPasswordReset');
+      await forgot(userAEmail, { companyId: companyBId }).expect(400);
+      await forgot('missing@example.org').expect(202, { accepted: true });
+      await forgot(userAEmail.toUpperCase()).expect(202, { accepted: true });
+      await Promise.all(calls.mock.results.map(result => result.value));
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      expect(lastToken()).toBeTruthy();
+    });
+
+    it('silently limits repeated email requests', async () => {
+      const calls = jest.spyOn(authService, 'requestPasswordReset');
+      for (let i = 0; i < 4; i++) await forgot(userBEmail).expect(202, { accepted: true });
+      await Promise.all(calls.mock.results.map(result => result.value));
+      expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('revokes existing sessions and allows one reset without affecting another company', async () => {
+      const first = (await login(userAEmail, userAPassword).expect(200)).body;
+      const second = (await login(userAEmail, userAPassword).expect(200)).body;
+      const other = (await login(userBEmail, userBPassword).expect(200)).body;
+      await authService.requestPasswordReset(userAEmail);
+      const token = lastToken();
+      await access(token).expect(401);
+      await reset(token, { companyId: companyBId }).expect(400);
+      await reset(token, { password: 'short' }).expect(400);
+      await reset(first.accessToken).expect(403);
+      const forged = jwt.sign({ type: 'password-reset', companyId: companyBId, sub: userAId }, env.JWT_ACCESS_SECRET);
+      await reset(forged).expect(403);
+      const results = await Promise.all([reset(token), reset(token)]);
+      expect(results.map(r => r.status).sort()).toEqual([204, 403]);
+      await reset(token).expect(403);
+      await login(userAEmail, userAPassword).expect(401);
+      const fresh = (await login(userAEmail, password).expect(200)).body;
+      for (const old of [first, second]) {
+        await access(old.accessToken).expect(401);
+        await refresh(old.refreshToken).expect(401);
+      }
+      await access(fresh.accessToken).expect(200);
+      await refresh(fresh.refreshToken).expect(200);
+      await access(other.accessToken).expect(200);
+      await refresh(other.refreshToken).expect(200);
+    });
+
+    it('rejects superseded and expired links', async () => {
+      await authService.requestPasswordReset(userAEmail);
+      const first = lastToken();
+      await authService.requestPasswordReset(userAEmail);
+      const second = lastToken();
+      await reset(first).expect(403);
+      await runWithTenant(companyAId, () => UserModel.updateOne({ _id: userAId },
+        { $set: { resetExpiresAt: new Date(0) } }).exec());
+      await reset(second).expect(403);
+      await login(userAEmail, userAPassword).expect(200);
+    });
+
+    it('does not issue links to inactive accounts or accounts awaiting setup', async () => {
+      await runWithTenant(companyAId, () => UserModel.updateOne({ _id: userAId },
+        { $unset: { passwordHash: 1 } }).exec());
+      await runWithTenant(companyBId, () => UserModel.updateOne({ _id: userBId },
+        { $set: { isActive: false } }).exec());
+      await authService.requestPasswordReset(userAEmail);
+      await authService.requestPasswordReset(userBEmail);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
   });
 
   describe('Indexes and Privacy Helpers', () => {

@@ -15,6 +15,9 @@ export interface UserDocument extends Document {
   phone: string;
   email?: string;
   passwordHash?: string;
+  sessionVersion: number;
+  resetHash?: string;
+  resetExpiresAt?: Date;
   invitationHash?: string;
   invitationExpiresAt?: Date;
   role: UserRole;
@@ -53,6 +56,9 @@ const userSchema = new Schema<UserDocument>(
     },
     invitationHash: { type: String, select: false },
     invitationExpiresAt: Date,
+    sessionVersion: { type: Number, default: 0 },
+    resetHash: { type: String, select: false },
+    resetExpiresAt: { type: Date, select: false },
     passwordHash: {
       type: String,
       select: false,

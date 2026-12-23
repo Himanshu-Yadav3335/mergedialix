@@ -1,3 +1,4 @@
+import { sendPasswordReset } from './password-reset.service';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -71,6 +72,7 @@ export class AuthService {
         companyId: user.companyId.toString(),
         role: user.role,
         type: 'access',
+        sessionVersion: user.sessionVersion,
       },
       env.JWT_ACCESS_SECRET,
       {
@@ -94,6 +96,7 @@ export class AuthService {
       companyId: user.companyId,
       userId: user._id,
       tokenHash,
+      sessionVersion: user.sessionVersion,
       ...(deviceId ? { deviceId } : {}),
       expiresAt: this.createRefreshExpiryDate(),
     });
@@ -235,10 +238,21 @@ export class AuthService {
     });
   }
 
-  async login(input: LoginInput): Promise<AuthTokensResponse> {
-    const user = await runWithoutTenant('auth:email-login-lookup', () =>
-      UserModel.findOne({ email: input.email }).select('+passwordHash').exec(),
+  private findPasswordAccount(email: string) {
+    return runWithoutTenant('auth:email-login-lookup', () =>
+      UserModel.findOne({ email }).select('+passwordHash').exec(),
     );
+  }
+
+  async requestPasswordReset(email: string): Promise<void> {
+    const user = await this.findPasswordAccount(email);
+    // First-time password setup still requires an admin invitation.
+    if (!user?.isActive || !user.passwordHash) return;
+    await runWithTenant(user.companyId.toString(), () => sendPasswordReset(user, email));
+  }
+
+  async login(input: LoginInput): Promise<AuthTokensResponse> {
+    const user = await this.findPasswordAccount(input.email);
 
     if (!user || !user.passwordHash) {
       await bcrypt.compare(input.password, DUMMY_PASSWORD_HASH);
@@ -279,6 +293,11 @@ export class AuthService {
     const companyId = existing.companyId.toString();
 
     return runWithTenant(companyId, async () => {
+      const user = await UserModel.findOne({ _id: existing.userId });
+      if (!user || existing.sessionVersion !== user.sessionVersion) {
+        throw new UnauthorizedError('INVALID_REFRESH_TOKEN', 'Sign in again to continue');
+      }
+
       if (existing.revokedAt) {
         // Refresh token reuse detected: revoke entire token family for this user
         await RefreshTokenModel.updateMany(
@@ -293,11 +312,6 @@ export class AuthService {
 
       if (existing.expiresAt <= new Date()) {
         throw new UnauthorizedError('REFRESH_TOKEN_EXPIRED', 'Refresh token has expired');
-      }
-
-      const user = await UserModel.findOne({ _id: existing.userId });
-      if (!user) {
-        throw new UnauthorizedError('INVALID_REFRESH_TOKEN', 'User account not found');
       }
 
       // AUTH-4: Deactivated users cannot refresh tokens; revoke active sessions
@@ -339,6 +353,7 @@ export class AuthService {
         companyId: user.companyId,
         userId: user._id,
         tokenHash: nextTokenHash,
+        sessionVersion: user.sessionVersion,
         ...(effectiveDeviceId ? { deviceId: effectiveDeviceId } : {}),
         expiresAt: this.createRefreshExpiryDate(),
       });

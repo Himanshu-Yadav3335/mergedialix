@@ -59,6 +59,9 @@ export default function LoginPage() {
             className={inputClass}
           />
         </label>
+        <Link href="/forgot-password" className="mt-2 block text-right text-sm font-semibold text-blue-700 hover:underline">
+          Forgot password?
+        </Link>
         {error && (
           <p role="alert" className="mt-3 text-sm text-red-600">
             {error}

@@ -6,6 +6,7 @@ export interface RefreshTokenDocument extends Document {
   companyId: Types.ObjectId;
   userId: Types.ObjectId;
   tokenHash: string;
+  sessionVersion: number;
   deviceId?: string;
   expiresAt: Date;
   revokedAt?: Date | null;
@@ -28,6 +29,7 @@ const refreshTokenSchema = new Schema<RefreshTokenDocument>(
       required: true,
       index: true,
     },
+    sessionVersion: { type: Number, default: 0 },
     tokenHash: {
       type: String,
       required: true,

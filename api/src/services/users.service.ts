@@ -249,7 +249,7 @@ export class UsersService {
         }
 
         if (user.isModified(['email', 'phone', 'role'])) {
-          user.set({ invitationHash: undefined, invitationExpiresAt: undefined });
+          user.set({ invitationHash: undefined, invitationExpiresAt: undefined, resetHash: undefined, resetExpiresAt: undefined });
         }
 
         // Audit only when something really changed (setting the same value is not a change).
@@ -292,6 +292,7 @@ export class UsersService {
       }
 
       user.isActive = false;
+      user.set({ resetHash: undefined, resetExpiresAt: undefined });
       user.set({ invitationHash: undefined, invitationExpiresAt: undefined });
       await user.save({ session });
 
