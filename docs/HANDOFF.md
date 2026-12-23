@@ -1,4 +1,4 @@
-# Handoff (22 December 2026)
+# Handoff (23 December 2026)
 
 ## State
 
@@ -10,7 +10,9 @@
 - In `3772c62`, admins can send or resend an invitation email from Members for active accounts with an email and no password. They can also create a link to share privately. Account reactivation is unavailable in the dashboard.
 - For email delivery, configure Render with `RESEND_API_KEY`, a verified sender email in `INVITATION_FROM` and `INVITATION_WEB_ORIGIN=https://mergedialix.vercel.app`. Disable link tracking for invitations. The API limits each admin to 30 email requests per 15 minutes. Queued means Resend accepted the request. If sending is unconfirmed, copy the same link instead of generating a replacement.
 - The member opens `/invite` using the full link, enters the invited email, sets a first password and signs in. Links work once for 24 hours. Replacement, deactivation or a change to email, phone or role invalidates the old link.
-- All 271 API tests across 19 suites and 24 web tests passed. API and web typechecks, both builds and the API smoke test passed. Browser checks used simulated API responses. Real email delivery remains unverified.
+- Password recovery in `ab8ec04` uses the existing Resend settings. From login, open `/forgot-password` and request a link. Only active accounts with an existing password receive email. The response is the same for every valid email. Each address is limited to three requests per 15 minutes.
+- Open the full `/reset-password` link within 30 minutes. A replacement invalidates the previous link. A successful reset consumes the link and invalidates existing access and refresh tokens on all devices.
+- All 276 API tests across 19 suites and 26 web tests passed. API and web typechecks, both builds and the API smoke test passed. Browser checks used simulated API responses. The user confirmed invitation email receipt. Live password reset delivery remains unverified.
 - Full and production-only npm audits reported zero findings. The full audit previously reported 4 critical and 19 moderate findings.
 - Jest 30 and ts-jest are root development dependencies. Keep the glob and test-exclude overrides until upstream versions support patched releases. Recheck audit and coverage before removing them.
 
@@ -38,4 +40,4 @@ The integrated test run passed 260 API tests and 15 web tests.
 
 ## Next
 
-Verify email delivery with an authorized test recipient after configuring Resend on Render.
+Verify password reset email delivery and sign-in with an authorized test account after deployment.
