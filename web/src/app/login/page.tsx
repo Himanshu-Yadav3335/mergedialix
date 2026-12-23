@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { login } from '@/lib/api';
+import { PasswordField } from '@/components/password-field';
 import { Brand } from '@/components/workspace-icons';
 
 const inputClass =
@@ -48,17 +49,10 @@ export default function LoginPage() {
             className={inputClass}
           />
         </label>
-        <label className="mt-4 block text-sm font-medium">
-          Password
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={inputClass}
-          />
-        </label>
+        <div className="mt-4">
+          <PasswordField label="Password" autoComplete="current-password"
+            value={password} onChange={e => setPassword(e.target.value)} />
+        </div>
         <Link href="/forgot-password" className="mt-2 block text-right text-sm font-semibold text-blue-700 hover:underline">
           Forgot password?
         </Link>

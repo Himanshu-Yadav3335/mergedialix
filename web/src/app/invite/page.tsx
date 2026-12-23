@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { acceptInvitationSchema } from '@mergedialix/shared';
+import { PasswordField } from '@/components/password-field';
 import { Brand } from '@/components/workspace-icons';
 import { acceptInvitation } from '@/lib/api';
 import { buttonClass, inputClass, errorText } from '@/lib/leads';
@@ -54,11 +55,8 @@ export default function InvitePage() {
         !token ? <p className="mt-3" role="alert">Open the full invitation link from your admin.</p> :
         <form method="post" onSubmit={submit} className="mt-5 grid gap-4">
           <label>Invited email<input autoComplete="username" type="email" name="email" required className={inputClass} /></label>
-          <label>New password<input type="password" autoComplete="new-password" name="password"
-            minLength={12} required className={inputClass} />
-            <span className="text-xs text-slate-600">Use at least 12 characters.</span>
-          </label>
-          <label>Confirm password<input type="password" name="confirm" autoComplete="new-password" required className={inputClass} /></label>
+          <PasswordField label="New password" name="password" autoComplete="new-password" minLength={12} />
+          <PasswordField label="Confirm password" name="confirm" autoComplete="new-password" />
           {error && <p role="alert" className="text-red-700">{error}</p>}
           <button className={buttonClass} disabled={busy}>{busy ? 'Saving…' : 'Create password'}</button>
         </form>}

@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { PasswordField } from '@/components/password-field';
 import { Brand } from '@/components/workspace-icons';
 import { ApiError, resetPassword } from '@/lib/api';
-import { buttonClass, errorText, inputClass } from '@/lib/leads';
+import { buttonClass, errorText } from '@/lib/leads';
 import { resetInput } from '@/lib/password-reset';
 
 export default function ResetPasswordPage() {
@@ -50,13 +51,8 @@ export default function ResetPasswordPage() {
         </div> :
         <form method="post" onSubmit={submit} className="mt-3 grid gap-5">
           <p className="text-slate-600">Choose a new password. This will sign you out on all devices.</p>
-          <label className="font-medium">New password
-            <input className={inputClass + ' mt-1'} type="password" name="password" autoComplete="new-password" minLength={12} required />
-            <span className="text-xs font-normal text-slate-600">Use at least 12 characters.</span>
-          </label>
-          <label className="font-medium">Confirm new password
-            <input className={inputClass + ' mt-1'} type="password" name="confirm" autoComplete="new-password" required />
-          </label>
+          <PasswordField label="New password" name="password" autoComplete="new-password" minLength={12} />
+          <PasswordField label="Confirm new password" name="confirm" autoComplete="new-password" />
           {error && <p role="alert" className="text-red-700">{error}</p>}
           <button className={buttonClass} disabled={busy}>{busy ? 'Saving…' : 'Reset password'}</button>
         </form>}
