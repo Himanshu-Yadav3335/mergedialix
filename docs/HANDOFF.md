@@ -13,7 +13,9 @@
 - Password recovery in `ab8ec04` uses the existing Resend settings. From login, open `/forgot-password` and request a link. Only active accounts with an existing password receive email. The response is the same for every valid email. Each address is limited to three requests per 15 minutes.
 - Open the full `/reset-password` link within 30 minutes. A replacement invalidates the previous link. A successful reset consumes the link and invalidates existing access and refresh tokens on all devices.
 - In `8c0f2d4`, all five password fields on `/login`, `/invite` and `/reset-password` start hidden and have independent show and hide buttons. All 26 web tests, typecheck and production build passed. Local Chrome checks passed on each page at 390 and 1280 pixels.
-- All 276 API tests across 19 suites and 26 web tests passed. API and web typechecks, both builds and the API smoke test passed. Browser checks used simulated API responses. The user confirmed invitation email receipt. Live password reset delivery remains unverified.
+- Company signup in `0c72662` starts at `/onboarding` and uses the existing Resend settings. New owners have 30 minutes to open the email link, review their details at `/onboarding/verify` and set a password. Existing accounts cannot register again with the same email.
+- Completing verification creates an isolated free workspace, its first admin and six default lead stages in one transaction. The admin signs in automatically and lands on `/dashboard/welcome`. Employees joining an existing workspace still need an invitation.
+- All 281 API tests across 19 suites and 28 web tests passed. API and web typechecks, both builds and the API smoke test passed. Six local Chrome checks used simulated API responses at 390 and 1280 pixels. The user confirmed invitation email receipt. Live registration and password reset email delivery remain unverified.
 - Full and production-only npm audits reported zero findings. The full audit previously reported 4 critical and 19 moderate findings.
 - Jest 30 and ts-jest are root development dependencies. Keep the glob and test-exclude overrides until upstream versions support patched releases. Recheck audit and coverage before removing them.
 
@@ -41,4 +43,4 @@ The integrated test run passed 260 API tests and 15 web tests.
 
 ## Next
 
-Verify password reset email delivery and sign-in with an authorized test account after deployment.
+Verify registration email delivery, workspace creation and password recovery with an authorized test account after deployment.
