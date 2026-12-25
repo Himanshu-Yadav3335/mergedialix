@@ -1,6 +1,10 @@
-# Handoff (23 December 2026)
+# Handoff (25 December 2026)
 
 ## State
+
+- Round-robin assignment in `fc21e4f` is optional on new leads and CSV imports. Admins share a company rotation. Each manager rotates among active direct reps. Manual assignment remains the default. Invalid, duplicate and failed rows consume no turn.
+- The lead timeline shows new assignments and transfers, hiding names outside the viewer's scope. Earlier records were not backfilled.
+- All 287 API tests across 19 suites and 32 web tests passed, along with type checks, builds and API smoke. The owner selector passed local rendering checks for all three roles. Live browser verification is pending.
 
 - Local `main` includes the dependency fixes in `6531dda`, based on `9352e97`.
 - API: auth, users, leads, notes, tasks (with `leadId` filter), lead statuses, call sync, excluded numbers.
@@ -16,7 +20,7 @@
 - Company signup in `0c72662` starts at `/onboarding` and uses the existing Resend settings. New owners have 30 minutes to open the email link, review their details at `/onboarding/verify` and set a password. Existing accounts cannot register again with the same email.
 - Completing verification creates an isolated free workspace, its first admin and six default lead stages in one transaction. The admin signs in automatically and lands on `/dashboard/welcome`. Employees joining an existing workspace still need an invitation.
 - In `52e75cb`, the signup confirmation explains sign-in, password recovery and pending invitations without disclosing membership. Resends wait 60 seconds per address and respect the three-request limit in 15 minutes. The countdown tracks requests on the current page. The API enforces its own limit across clients.
-- All 30 web tests, web typecheck and production build passed. Chrome checks at 390 and 1280 pixels used simulated responses and time. The latest API run passed 281 tests across 19 suites, both typechecks, build and smoke test. The user confirmed invitation email receipt. Live registration and password reset email delivery remain unverified.
+- The registration release passed 30 web tests, web typecheck and production build. Chrome checks at 390 and 1280 pixels used simulated responses and time. That API run passed 281 tests across 19 suites, both typechecks, build and smoke test. The user confirmed invitation email receipt. Live registration and password reset email delivery remain unverified.
 - Full and production-only npm audits reported zero findings. The full audit previously reported 4 critical and 19 moderate findings.
 - Jest 30 and ts-jest are root development dependencies. Keep the glob and test-exclude overrides until upstream versions support patched releases. Recheck audit and coverage before removing them.
 
