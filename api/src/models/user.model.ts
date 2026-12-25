@@ -136,5 +136,7 @@ userSchema.plugin(tenantPlugin);
 userSchema.index({ companyId: 1, phone: 1 }, { unique: true });
 userSchema.index({ email: 1 }, { unique: true, sparse: true });
 userSchema.index({ companyId: 1, isActive: 1 });
+userSchema.index({ companyId: 1, role: 1, isActive: 1, _id: 1 });
+userSchema.index({ companyId: 1, managerId: 1, role: 1, isActive: 1, _id: 1 });
 
 export const UserModel = model<UserDocument>('User', userSchema);

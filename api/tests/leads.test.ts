@@ -6,6 +6,7 @@ import type { UserRole } from '@mergedialix/shared';
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
 import { runWithTenant } from '../src/db/tenant-context';
+import { AssignmentCursorModel } from '../src/models/assignment-cursor.model';
 import { AuditLogModel } from '../src/models/audit-log.model';
 import { CallModel } from '../src/models/call.model';
 import { TaskModel } from '../src/models/task.model';
@@ -106,6 +107,89 @@ interface Seed {
 describe('Step 3: Leads API', () => {
   let app: ReturnType<typeof createApp>;
   let s: Seed;
+
+  describe('Round-robin assignment', () => {
+    const auto = { assignment: 'round-robin' };
+    const row = (index: number) => ({ name: 'Auto ' + index, phone: '+91987652' + String(1000 + index) });
+    const create = (index: number, actor = s.adminA) => call('post', BASE, actor).send({ ...row(index), ...auto });
+
+    it('uses independent company and team rotations and skips inactive reps', async () => {
+      const otherAdmin = await makeUser(s.companyAId, 'Other Admin', '+919876523234', 'admin');
+      for (const [index, [actor, expected]] of [
+        [s.adminA, s.repA1], [s.managerA, s.repA1], [s.adminB, s.repB],
+        [otherAdmin, s.repA3], [s.managerA, s.repA4], [s.adminA, s.repA4],
+        [s.managerA, s.repA1], [s.adminA, s.repA1],
+      ].entries()) {
+        const response = await create(index, actor).expect(201);
+        expect(response.body.ownerId).toBe(idOf(expected!));
+      }
+    });
+
+    it('shares turns with CSV batches and skips duplicates, invalid rows and manual leads', async () => {
+      await create(0).expect(201);
+      await call('post', BASE, s.adminA).send({ ...row(1), ownerId: idOf(s.repA4) }).expect(201);
+      await call('post', BASE + '/import', s.adminA).send({
+        ...auto, rows: [row(0), { name: 'Missing phone' }, row(2)],
+      }).expect(200, { results: [
+        { status: 'duplicate' }, { status: 'invalid', message: 'Invalid fields: phone' }, { status: 'created' },
+      ] });
+      await call('post', BASE + '/import', s.adminA).send({ ...auto, rows: [row(3)] }).expect(200);
+      const leads = await leadsIn(s.companyAId);
+      expect(String(leads.find(l => l.name === 'Auto 2')?.ownerId)).toBe(idOf(s.repA3));
+      expect(String(leads.find(l => l.name === 'Auto 3')?.ownerId)).toBe(idOf(s.repA4));
+      expect((await create(4).expect(201)).body.ownerId).toBe(idOf(s.repA1));
+    });
+
+    it('rejects rep access, conflicting options and client-selected teams', async () => {
+      await create(0, s.repA1).expect(403);
+      await call('post', BASE + '/import', s.repA1).send({ ...auto, rows: [row(0)] }).expect(403);
+      for (const extra of [{ ownerId: idOf(s.repA1) }, { managerId: idOf(s.managerA) }, { companyId: s.companyBId }]) {
+        await call('post', BASE, s.adminA).send({ ...row(0), ...auto, ...extra }).expect(400);
+        await call('post', BASE + '/import', s.adminA).send({ rows: [row(0)], ...auto, ...extra }).expect(400);
+      }
+    });
+
+    it('handles changes in eligibility without falling back to an owner outside the team', async () => {
+      await create(0, s.managerA).expect(201);
+      await runWithTenant(s.companyAId, () => UserModel.updateOne({ _id: s.repA4._id }, { isActive: false }).exec());
+      expect((await create(1, s.managerA).expect(201)).body.ownerId).toBe(idOf(s.repA1));
+      await runWithTenant(s.companyAId, () => UserModel.updateOne({ _id: s.repA1._id }, { $unset: { managerId: 1 } }).exec());
+      expect((await create(2, s.managerA).expect(409)).body.code).toBe('NO_ACTIVE_REPS');
+      await call('post', BASE + '/import', s.managerA).send({ ...auto, rows: [row(3)] }).expect(409);
+      expect((await leadsIn(s.companyAId)).some(l => l.phone === row(2).phone)).toBe(false);
+    });
+
+    it('rolls back a turn on audit failure and balances concurrent submissions', async () => {
+      const audit = failNextAuditWrite();
+      try { await create(0).expect(500); } finally { audit.mockRestore(); }
+      expect((await create(1).expect(201)).body.ownerId).toBe(idOf(s.repA1));
+      const responses = await Promise.all([2, 3, 4, 5, 6, 7].map(i => create(i, s.managerA).expect(201)));
+      for (const rep of [s.repA1, s.repA4]) {
+        expect(responses.filter(r => r.body.ownerId === idOf(rep))).toHaveLength(3);
+      }
+    });
+
+    it('pages assignments and hides earlier owners outside the viewer’s scope', async () => {
+      await create(0).expect(201);
+      const lead = (await create(1).expect(201)).body;
+      const path = BASE + '/' + lead.id;
+      await call('post', path + '/assign', s.adminA).send({ ownerId: idOf(s.repA1) }).expect(200);
+      const timeline = path + '/timeline';
+      const first = await call('get', timeline, s.adminA).query({ limit: 1 }).expect(200);
+      expect(first.body.items).toMatchObject([{
+        kind: 'assignment', method: 'manual', owner: s.repA1.name, previousOwner: s.repA3.name,
+      }]);
+      const second = await call('get', timeline, s.adminA).query({ cursor: first.body.nextCursor }).expect(200);
+      expect(second.body.items).toMatchObject([{ kind: 'assignment', method: 'round-robin', owner: s.repA3.name }]);
+      for (const actor of [s.managerA, s.repA1]) {
+        const scoped = await call('get', timeline, actor).expect(200);
+        expect(scoped.body.items[0].previousOwner).toBe('Another member');
+        expect(scoped.text).not.toContain(s.repA3.name);
+        expect(scoped.text).not.toContain(idOf(s.repA3));
+      }
+      await call('get', timeline, s.adminB).expect(404);
+    });
+  });
 
   describe('CSV import', () => {
     const url = BASE + '/import';
@@ -257,6 +341,7 @@ describe('Step 3: Leads API', () => {
       LeadStatusModel.syncIndexes(),
       LeadModel.syncIndexes(),
       AuditLogModel.syncIndexes(),
+      AssignmentCursorModel.syncIndexes(),
     ]);
     app = createApp();
   });

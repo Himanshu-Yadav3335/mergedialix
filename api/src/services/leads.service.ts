@@ -15,6 +15,7 @@ import { LeadNoteModel } from '../models/lead-note.model';
 import { TaskModel } from '../models/task.model';
 import { LeadStatusModel } from '../models/lead-status.model';
 import { UserModel } from '../models/user.model';
+import { assignmentPool, nextRep, prepareRotation } from './round-robin.service';
 import { writeAuditLog } from './audit-log.service';
 import { buildOwnerScopeFilter, canAccessOwner, type ScopeAuth } from './role-scope.service';
 
@@ -228,6 +229,7 @@ export class LeadsService {
   }
 
   async importRows(auth: ScopeAuth, input: ImportLeadsInput) {
+    if (input.assignment) assignmentPool(auth);
     const results: ImportResult[] = [];
     // Each row uses the normal create transaction, including scope checks and the audit entry.
     for (const row of input.rows) {
@@ -238,7 +240,7 @@ export class LeadsService {
         continue;
       }
       try {
-        await this.create(auth, { ...parsed.data, ownerId: input.ownerId, statusId: input.statusId });
+        await this.create(auth, { ...parsed.data, ownerId: input.ownerId, assignment: input.assignment, statusId: input.statusId });
         results.push({ status: 'created' });
       } catch (error) {
         if (error instanceof ConflictError && error.code === 'PHONE_TAKEN') {
@@ -255,9 +257,11 @@ export class LeadsService {
 
   /** Creates the lead and its audit entry in one transaction. */
   async create(auth: ScopeAuth, input: CreateLeadInput): Promise<LeadResponse> {
+    const pool = input.assignment ? assignmentPool(auth) : undefined;
+    if (pool) await prepareRotation(pool);
     try {
       return await mongoose.connection.transaction(async (session) => {
-        const ownerId = await this.resolveOwnerId(auth, input.ownerId, session);
+        const ownerId = pool ? await nextRep(pool, session) : await this.resolveOwnerId(auth, input.ownerId, session);
         const statusId = await this.resolveStatusId(input.statusId, session);
 
         const lead = new LeadModel({
@@ -274,7 +278,10 @@ export class LeadsService {
         await lead.save({ session });
 
         await writeAuditLog(
-          { actorId: auth.userId, action: 'lead.create', entity: 'Lead', entityId: lead._id },
+          {
+            actorId: auth.userId, action: 'lead.create', entity: 'Lead', entityId: lead._id,
+            toOwnerId: ownerId, assignment: input.assignment ?? 'manual',
+          },
           session,
         );
         return toLeadResponse(lead);
@@ -349,11 +356,15 @@ export class LeadsService {
         return toLeadResponse(lead);
       }
 
+      const fromOwnerId = lead.ownerId;
       lead.ownerId = ownerId;
       await lead.save({ session });
 
       await writeAuditLog(
-        { actorId: auth.userId, action: 'lead.assign', entity: 'Lead', entityId: lead._id },
+        {
+          actorId: auth.userId, action: 'lead.assign', entity: 'Lead', entityId: lead._id,
+          fromOwnerId, toOwnerId: ownerId, assignment: 'manual',
+        },
         session,
       );
       return toLeadResponse(lead);

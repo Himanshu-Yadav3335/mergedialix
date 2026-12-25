@@ -36,6 +36,7 @@ export default function LeadDetailPage() {
     setError('');
     try {
       setLead(await apiFetch<LeadResponse>(`/leads/${id}/assign`, { method: 'POST', body: JSON.stringify({ ownerId }) }));
+      refreshTimeline();
     } catch (err) {
       setError(errorText(err));
     }

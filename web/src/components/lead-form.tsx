@@ -6,7 +6,8 @@ import { useState, type FormEvent } from 'react';
 import type { LeadResponse } from '@mergedialix/shared';
 import { apiFetch } from '@/lib/api';
 import { buttonClass, errorText, inputClass, useLeadOptions } from '@/lib/leads';
-import { useUser } from '@/lib/user-context';
+import { LeadOwnerSelect } from '@/components/lead-owner-select';
+import { assignmentInput } from '@/lib/lead-assignment';
 
 const TEXT_FIELDS = [
   ['name', 'Name', true],
@@ -20,7 +21,6 @@ const TEXT_FIELDS = [
 /** Create when no lead is given, otherwise edit. The API validates every field. */
 export function LeadForm({ lead }: Readonly<{ lead?: LeadResponse }>) {
   const router = useRouter();
-  const user = useUser();
   const { statuses, users, error: optionsError } = useLeadOptions();
   const [values, setValues] = useState({
     name: lead?.name ?? '',
@@ -50,7 +50,7 @@ export function LeadForm({ lead }: Readonly<{ lead?: LeadResponse }>) {
       source: optional(values.source),
       tags: values.tags.split(',').map((t) => t.trim()).filter(Boolean),
       statusId: values.statusId || undefined,
-      ...(lead ? {} : { ownerId: values.ownerId || undefined }),
+      ...(lead ? {} : assignmentInput(values.ownerId)),
     };
     try {
       const saved = await apiFetch<LeadResponse>(lead ? `/leads/${lead.id}` : '/leads', {
@@ -81,17 +81,7 @@ export function LeadForm({ lead }: Readonly<{ lead?: LeadResponse }>) {
           ))}
         </select>
       </label>
-      {!lead && user.role !== 'rep' && (
-        <label className="block text-sm font-medium">
-          Owner
-          <select className={`${inputClass} mt-1`} value={values.ownerId} onChange={(e) => set('ownerId', e.target.value)}>
-            <option value="">Me</option>
-            {users.filter((u) => u.id !== user.id).map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
+      {!lead && <LeadOwnerSelect users={users} value={values.ownerId} onChange={value => set('ownerId', value)} />}
       {(error || optionsError) && (
         <p role="alert" className="text-sm text-red-600">{error || optionsError}</p>
       )}

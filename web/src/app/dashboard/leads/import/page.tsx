@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { IMPORT_BATCH_SIZE, type ImportResult } from '@mergedialix/shared';
-import { apiFetch } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { checkFile, fields, keys, parseCsv, previewRows, type Mapping } from '@/lib/lead-csv';
 import { buttonClass, errorText, inputClass, useLeadOptions } from '@/lib/leads';
-import { useUser } from '@/lib/user-context';
+import { LeadOwnerSelect } from '@/components/lead-owner-select';
+import { assignmentInput } from '@/lib/lead-assignment';
 
 const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6';
 const link = 'text-sm font-medium text-blue-700 hover:underline';
@@ -89,7 +90,6 @@ export default function ImportPage() {
 }
 
 function Review({ sheet, reset }: { sheet: Sheet; reset: () => void }) {
-  const user = useUser();
   const options = useLeadOptions();
   const [mapping, setMapping] = useState<Mapping>(sheet.mapping);
   const [ownerId, setOwnerId] = useState('');
@@ -107,6 +107,7 @@ function Review({ sheet, reset }: { sheet: Sheet; reset: () => void }) {
     : new Set(mapped).size !== mapped.length ? 'Use each CSV column only once.' : '';
   const remaining = rows.filter(row => !row.result && !results[row.number]);
   const processed = rows.length - remaining.length;
+  const [noReps, setNoReps] = useState(false);
   const started = busy || !!error || Object.keys(results).length > 0;
   const done = !warning && remaining.length === 0;
 
@@ -121,6 +122,7 @@ function Review({ sheet, reset }: { sheet: Sheet; reset: () => void }) {
   }, [busy]);
 
   async function submit() {
+    setNoReps(false);
     setBusy(true);
     setError('');
     try {
@@ -129,7 +131,7 @@ function Review({ sheet, reset }: { sheet: Sheet; reset: () => void }) {
         const response = await apiFetch<{ results: ImportResult[] }>('/leads/import', {
           method: 'POST',
           body: JSON.stringify({
-            rows: batch.map(row => row.values), ownerId: ownerId || undefined, statusId: statusId || undefined,
+            rows: batch.map(row => row.values), ...assignmentInput(ownerId), statusId: statusId || undefined,
           }),
         });
         if (response.results.length !== batch.length) throw new Error('Incomplete batch response.');
@@ -142,6 +144,7 @@ function Review({ sheet, reset }: { sheet: Sheet; reset: () => void }) {
         setResults(current => ({ ...current, ...updates }));
       }
     } catch (err) {
+      setNoReps(err instanceof ApiError && err.code === 'NO_ACTIVE_REPS');
       setError(errorText(err));
     } finally {
       setBusy(false);
@@ -166,14 +169,7 @@ function Review({ sheet, reset }: { sheet: Sheet; reset: () => void }) {
                 </select>
               </label>
             ))}
-            {user.role !== 'rep' && (
-              <label>Owner
-                <select className={inputClass + ' mt-1.5 font-normal'} value={ownerId} onChange={e => setOwnerId(e.target.value)}>
-                  <option value="">Me</option>
-                  {options.users.filter(u => u.id !== user.id).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
-              </label>
-            )}
+            <LeadOwnerSelect batch users={options.users} value={ownerId} onChange={setOwnerId} />
             <label>Initial status
               <select className={inputClass + ' mt-1.5 font-normal'} value={statusId} onChange={e => setStatusId(e.target.value)}>
                 <option value="">Default status</option>
@@ -231,6 +227,9 @@ function Review({ sheet, reset }: { sheet: Sheet; reset: () => void }) {
               </tbody>
             </table>
           </div>
+          {noReps && <div className="mb-3 max-w-sm">
+            <LeadOwnerSelect batch users={options.users} value={ownerId} onChange={setOwnerId} />
+          </div>}
           {error && <p role="alert" className="mb-3 text-sm text-red-700">{error} Completed rows are saved. Retry to continue.</p>}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="max-w-lg text-sm text-slate-600">{done

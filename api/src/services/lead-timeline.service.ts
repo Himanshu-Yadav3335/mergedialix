@@ -3,6 +3,7 @@ import type { TimelineEvent, TimelineQuery } from '@mergedialix/shared';
 import { AuditLogModel } from '../models/audit-log.model';
 import { CallModel } from '../models/call.model';
 import { LeadNoteModel } from '../models/lead-note.model';
+import { UserModel } from '../models/user.model';
 import { TaskModel } from '../models/task.model';
 import { buildOwnerScopeFilter, type ScopeAuth } from './role-scope.service';
 
@@ -18,7 +19,7 @@ export async function listTimeline(auth: ScopeAuth, leadId: string, { cursor, li
   }
   const callScope = await buildOwnerScopeFilter(auth, 'repId');
   const taskScope = await buildOwnerScopeFilter(auth, 'assignedTo');
-  const [calls, notes, tasks, changes] = await Promise.all([
+  const [calls, notes, tasks, changes, assignments] = await Promise.all([
     CallModel.find({ leadId, ...callScope, ...before('startedAt') })
       .select('startedAt direction durationSeconds note')
       .sort({ startedAt: -1, _id: -1 }).limit(limit + 1).lean().exec(),
@@ -31,6 +32,11 @@ export async function listTimeline(auth: ScopeAuth, leadId: string, { cursor, li
       entity: 'Lead', entityId: leadId, action: 'lead.update',
       toStatusId: { $exists: true }, ...before('createdAt'),
     }).select('createdAt fromStatusId toStatusId')
+      .sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean().exec(),
+    AuditLogModel.find({
+      entity: 'Lead', entityId: leadId, action: { $in: ['lead.create', 'lead.assign'] },
+      toOwnerId: { $exists: true }, ...before('createdAt'),
+    }).select('createdAt fromOwnerId toOwnerId assignment')
       .sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean().exec(),
   ]);
 
@@ -51,6 +57,22 @@ export async function listTimeline(auth: ScopeAuth, leadId: string, { cursor, li
     kind: 'status', id: String(change._id), at: change.createdAt.toISOString(),
     from: String(change.fromStatusId), to: String(change.toStatusId),
   });
+  if (assignments.length) {
+    const ids = assignments.flatMap(row => [row.fromOwnerId, row.toOwnerId]).filter(Boolean);
+    // A transfer can make a lead visible without granting access to the previous owner's team.
+    const scope = auth.role === 'admin' ? {} : auth.role === 'manager'
+      ? { $or: [{ _id: auth.userId }, { managerId: auth.userId }] }
+      : { _id: auth.userId };
+    const users = await UserModel.find({ $and: [{ _id: { $in: ids } }, scope] })
+      .select('name').lean().exec();
+    const names = new Map(users.map(user => [String(user._id), user.name]));
+    const name = (id: unknown) => names.get(String(id)) ?? 'Another member';
+    for (const row of assignments) events.push({
+      kind: 'assignment', id: String(row._id), at: row.createdAt.toISOString(),
+      owner: name(row.toOwnerId), method: row.assignment === 'round-robin' ? 'round-robin' : 'manual',
+      ...(row.fromOwnerId ? { previousOwner: name(row.fromOwnerId) } : {}),
+    });
+  }
   events.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
   const items = events.slice(0, limit);
   const last = items.at(-1);

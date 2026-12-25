@@ -3,6 +3,9 @@ import { tenantPlugin } from '../plugins/tenant.plugin';
 
 const auditLogSchema = new Schema(
   {
+    fromOwnerId: { type: Schema.Types.ObjectId, ref: 'User' },
+    toOwnerId: { type: Schema.Types.ObjectId, ref: 'User' },
+    assignment: { type: String, enum: ['manual', 'round-robin'] },
     fromStatusId: { type: Schema.Types.ObjectId, ref: 'LeadStatus' },
     toStatusId: { type: Schema.Types.ObjectId, ref: 'LeadStatus' },
     companyId: {

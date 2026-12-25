@@ -13,6 +13,7 @@ export type TimelineEvent = { id: string; at: string } & (
   | { kind: 'note'; body: string }
   | { kind: 'task'; title: string; status: string; dueAt: string }
   | { kind: 'call'; direction: string; durationSeconds: number; note?: string }
+  | { kind: 'assignment'; method: 'manual' | 'round-robin'; owner: string; previousOwner?: string }
   | { kind: 'status'; from: string; to: string }
 );
 
@@ -35,6 +36,13 @@ const tagsSchema = z
   .max(MAX_LEAD_TAGS, `At most ${MAX_LEAD_TAGS} tags`)
   .transform((tags) => [...new Set(tags)]);
 
+const assignmentFields = {
+  ownerId: objectIdString.optional(),
+  assignment: z.literal('round-robin').optional(),
+};
+const oneAssignment = (input: { ownerId?: string; assignment?: string }) => !(input.ownerId && input.assignment);
+const assignmentError = { message: 'Choose an owner or round-robin assignment.', path: ['ownerId'] };
+
 export const createLeadSchema = z.strictObject({
   name: leadNameSchema,
   phone: e164PhoneSchema,
@@ -45,8 +53,8 @@ export const createLeadSchema = z.strictObject({
   // Defaults to the first status (lowest position) of the company.
   statusId: objectIdString.optional(),
   // Defaults to the caller. Rep: own only. Manager: own team. Admin: any active user.
-  ownerId: objectIdString.optional(),
-});
+  ...assignmentFields,
+}).refine(oneAssignment, assignmentError);
 
 // ownerId is deliberately not accepted here: owners change only through POST /leads/:id/assign.
 export const updateLeadSchema = z
@@ -92,9 +100,9 @@ const importRowSchema = z.strictObject({
 });
 export const importLeadsSchema = z.strictObject({
   rows: z.array(importRowSchema).min(1).max(IMPORT_BATCH_SIZE),
-  ownerId: objectIdString.optional(),
+  ...assignmentFields,
   statusId: objectIdString.optional(),
-});
+}).refine(oneAssignment, assignmentError);
 export type ImportLeadsInput = z.infer<typeof importLeadsSchema>;
 export type ImportResult =
   | { status: 'created' | 'duplicate' }

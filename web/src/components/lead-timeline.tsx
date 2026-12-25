@@ -4,6 +4,7 @@ import type { LeadStatusResponse, TimelineEvent } from '@mergedialix/shared';
 import { usePaged } from '@/lib/paged';
 
 const styles = {
+  assignment: { label: 'Assignment', color: 'bg-cyan-50 text-cyan-800', path: 'M3 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M16 9h6m-3-3 3 3-3 3' },
   call: { label: 'Call', color: 'bg-emerald-50 text-emerald-700', path: 'M4 3h4l2 5-3 2a15 15 0 0 0 7 7l2-3 5 2v4q0 2-3 1A19 19 0 0 1 3 6q-1-3 1-3Z' },
   note: { label: 'Note', color: 'bg-blue-50 text-blue-700', path: 'M4 4h16v12H9l-5 4ZM8 8h8M8 12h5' },
   task: { label: 'Task', color: 'bg-amber-50 text-amber-800', path: 'M4 4h16v16H4ZM8 12l3 3 5-6' },
@@ -18,6 +19,11 @@ const timestamp = new Intl.DateTimeFormat('en-IN', {
 function details(event: TimelineEvent, statuses: LeadStatusResponse[]) {
   const status = (id: string) => statuses.find(item => item.id === id)?.name ?? 'Unknown status';
   switch (event.kind) {
+    case 'assignment':
+      return <>{event.previousOwner ? <>{event.previousOwner} → </> : 'Assigned to '}
+        <strong>{event.owner}</strong>
+        <span className="ml-2 text-xs text-slate-500">{event.method === 'round-robin' ? 'Round-robin' : 'Manual'}</span>
+      </>;
     case 'status':
       return <>{status(event.from)} <span className="mx-1 text-violet-500">→</span> <strong>{status(event.to)}</strong></>;
     case 'note':
