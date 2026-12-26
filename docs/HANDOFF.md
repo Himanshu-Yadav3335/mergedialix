@@ -2,6 +2,10 @@
 
 ## State
 
+- Custom sales pipelines in `aa49450` add List and Board views under Leads. Column counts cover loaded leads. Drag a card or use its stage menu to move it. Moves use the existing lead update route and appear in the timeline.
+- Admins can use Pipeline settings to add, rename, colour and reorder up to 50 stages. The first stage is the default for new leads. Existing stage IDs are preserved. The API rejects stale edits and omitted stages on `PUT /api/v1/lead-statuses`.
+- All 301 API tests across 19 suites and 39 web tests passed, along with type checks, both builds and API smoke. Desktop and mobile Chrome checks used sample data. Signed-in production verification remains pending.
+
 - Dashboard alerts in `e829e54` refresh every minute through `GET /api/v1/reports/alerts`. The bell counts overdue pending tasks and active reps with no logged outgoing call in the last two hours. Task and rep links open the filtered agenda or team report.
 - Call checks run weekdays from 11 AM until 6 PM IST, assuming a 9 AM start. Delayed sync can affect results. Admins see company alerts, managers see their own and direct reports' overdue tasks plus team call alerts, and reps see only their overdue tasks. These alerts are in-app only.
 - All 296 API tests across 19 suites and 36 web tests passed, along with type checks, both builds and API smoke. Desktop and mobile Chrome checks used sample data. Signed-in production verification remains pending.
