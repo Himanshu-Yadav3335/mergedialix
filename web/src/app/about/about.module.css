@@ -15,7 +15,7 @@
   align-items: center;
 }
 .bar { justify-content: space-between; gap: 20px; padding-block: 23px; }
-.bar nav { gap: 26px; font-size: 14px; font-weight: 550; color: var(--body); }
+.bar nav { flex-wrap: wrap; gap: 16px 26px; font-size: 14px; font-weight: 550; color: var(--body); }
 .bar nav a:hover, .bar nav a[aria-current], .login { color: var(--blue); }
 .login { gap: 8px; font-size: 14px; font-weight: 650; }
 .hero {

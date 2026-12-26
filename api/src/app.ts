@@ -8,6 +8,7 @@ import { authenticate } from './middleware/auth.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import { requestIdMiddleware } from './middleware/request-id.middleware';
 import { tenantMiddleware } from './middleware/tenant.middleware';
+import { createContactRouter } from './routes/contact.routes';
 import { createAuthRouter } from './routes/auth.routes';
 import { createUsersRouter } from './routes/users.routes';
 import { AuthService, defaultAuthService } from './services/auth.service';
@@ -62,7 +63,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   const apiV1 = express.Router();
 
-  // Public: auth endpoints only.
+  // Public routes do not read or write company data.
+  apiV1.use('/contact', createContactRouter());
   apiV1.use('/auth', createAuthRouter(options.authService ?? defaultAuthService));
 
   if (options.mountUnguardedRoutes) {

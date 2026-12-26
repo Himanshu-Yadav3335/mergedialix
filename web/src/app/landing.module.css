@@ -173,6 +173,10 @@ section.split .tag { color: #8ef1d8; }
   .scene { font-size: min(2.3vw, 15px); }
   .site h1 { font-size: clamp(46px, 10vw, 70px); }
 }
+@media (max-width: 460px) {
+  header.wrap { flex-wrap: wrap; row-gap: 12px; padding-block: 12px; }
+  header.wrap nav[aria-label="Quick links"] { order: 3; width: 100%; border-top: 1px solid #e6ecf6; padding-top: 10px; }
+}
 @media (max-width: 380px) {
   header.wrap { gap: 6px; }
   header.wrap > span { font-size: 16px; gap: 5px; }

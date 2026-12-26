@@ -1,0 +1,103 @@
+.page { min-height: 100dvh; background: white; color: #101b35; }
+.bar, .wrap { width: min(1160px, 91%); margin-inline: auto; }
+.bar, .bar nav, .login, .send, .resources a { display: flex; align-items: center; }
+.bar { padding-block: 22px; justify-content: space-between; gap: 18px; }
+.bar nav { gap: 24px; flex-wrap: wrap; }
+.bar nav, .login { font-size: 14px; color: #43536d; font-weight: 600; }
+.bar nav a:hover, .bar nav a[aria-current], .login { color: #244fe8; }
+.login { gap: 8px; }
+.background {
+  background: radial-gradient(ellipse 44% 55% at 32% 51%, #d9f7f2, transparent),
+    radial-gradient(ellipse 55% 78% at 55% 34%, #d6e4ff, transparent), linear-gradient(white, #f2f6ff);
+}
+.wrap {
+  display: grid;
+  grid-template-columns: minmax(0, .76fr) minmax(0, 1.14fr);
+  gap: 30px 9%;
+  align-items: center;
+  padding-block: clamp(40px, 5vw, 76px);
+}
+.intro { align-self: end; }
+.eyebrow, .resources h2 {
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #2044c6;
+}
+.intro h1 { margin-block: 15px 20px; font-size: clamp(54px, 5.6vw, 80px); font-weight: 750; line-height: 1.02; letter-spacing: -.06em; }
+.intro em { color: #244fe8; font-style: normal; }
+.intro p:last-of-type, .success p { line-height: 1.65; font-size: 17px; color: #43536d; }
+.plane { width: 88%; margin-top: 20px; }
+.resources { align-self: start; }
+.resources h2 { margin-bottom: 8px; }
+.resources a { gap: 12px; padding: 14px 0; font-size: 15px; font-weight: 550; border-bottom: 1px solid #cbdaec; }
+.resources a:hover { color: #244fe8; }
+.resources svg { color: #2854e5; flex-shrink: 0; }
+.resources svg:last-child { margin-left: auto; }
+.card {
+  grid-area: 1 / 2 / 3 / 3;
+  border-radius: 24px;
+  padding: clamp(22px, 3vw, 40px);
+  background: white;
+  border: 1px solid #e0e7f4;
+  box-shadow: 0 20px 72px #173caa12;
+  min-width: 0;
+}
+.card h2 { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -.035em; }
+.fields { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 16px; min-width: 0; }
+.fields label { min-width: 0; font-weight: 600; font-size: 14px; }
+.fields span { color: #586883; font-size: 12px; font-weight: 450; }
+.count { float: right; }
+.fields input, .fields textarea, .fields select {
+  display: block;
+  margin-top: 7px;
+  width: 100%;
+  background: white;
+  font-size: 16px;
+  font-weight: 400;
+  border: 1px solid #cbd6e7;
+  border-radius: 10px;
+  padding: 11px 12px;
+}
+.fields textarea { resize: vertical; min-height: 120px; }
+.fields input:focus, .fields select:focus, .fields textarea:focus {
+  border-color: #244fe8;
+  outline: 3px solid #e3ebff;
+}
+.wide { grid-column: 1 / -1; }
+.trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hint { margin-top: 9px; color: #52637d; font-size: 13px; }
+.error { background: #fff1f2; color: #9f1239; padding: 12px; font-size: 14px; border-radius: 10px; margin-top: 14px; }
+.send, .success button {
+  justify-content: center;
+  gap: 12px;
+  padding: 14px;
+  background: #244fe8;
+  color: white;
+  font-weight: 650;
+  width: 100%;
+  border-radius: 12px;
+  margin-top: 24px;
+}
+.send:hover, .success button:hover { background: #153bbd; }
+.send:disabled { opacity: .6; }
+.success { padding-block: 24px; text-align: center; }
+.success p { margin-top: 14px; }
+.success span { display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto 18px; background: #d7fbef; color: #00765b; border-radius: 50%; }
+footer.bar { flex-wrap: wrap; padding-block: 36px; }
+@media (max-width: 940px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); max-width: 640px; padding-top: 24px; }
+  .intro h1 { font-size: clamp(38px, 8vw, 54px); }
+  .intro br, .plane { display: none; }
+  .intro h1 { margin-block: 10px 12px; }
+  .card { grid-area: auto; }
+}
+@media (max-width: 600px) {
+  header.bar nav { display: none; }
+  .fields { grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 18px; }
+  .intro p:last-of-type { font-size: 16px; }
+  .card { padding: 20px 16px; border-radius: 18px; }
+  .card h2 { font-size: 22px; }
+  .wrap { gap: 22px; }
+}

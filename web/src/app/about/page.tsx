@@ -64,7 +64,7 @@ export default function AboutPage() {
   return <div className={s.page}>
     <header className={s.bar}>
       <Link href="/"><Brand /></Link>
-      <nav aria-label="Main"><Link href="/">Home</Link><Link href="/about" aria-current="page">About us</Link></nav>
+      <nav aria-label="Main"><Link href="/">Home</Link><Link href="/about" aria-current="page">About us</Link><Link href="/contact">Contact us</Link></nav>
       <Link href="/login" className={s.login}>Log in <Icon name="arrow" size={16} /></Link>
     </header>
     <main>
@@ -159,12 +159,13 @@ export default function AboutPage() {
         <h2>Let’s build something great together.</h2>
         <p>Try a sample sales workflow or set up a workspace for your team.</p>
         <div><Link className={s.primary} href="/onboarding">Set up your workspace <Icon name="arrow" /></Link>
-          <Link className={s.secondary} href="/demo">Try the demo</Link></div>
+          <Link className={s.secondary} href="/demo">Try the demo</Link>
+          <Link className={s.secondary} href="/contact">Contact us</Link></div>
       </div>
     </main>
     <footer className={s.bar}>
       <Link href="/"><Brand /></Link>
-      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/demo">Demo</Link><Link href="/login">Log in</Link></nav>
+      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/contact">Contact us</Link><Link href="/demo">Demo</Link><Link href="/login">Log in</Link></nav>
     </footer>
   </div>;
 }

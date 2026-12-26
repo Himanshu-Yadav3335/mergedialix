@@ -60,9 +60,11 @@ export default function HomePage() {
         <Brand />
         <nav className="hidden gap-7 text-sm font-medium text-slate-600 lg:flex">
           <a href="#workflow">How it works</a><a href="#features">Features</a>
-          <Link href="/about">About us</Link><Link href="/onboarding">Get started</Link><a href="#faq">FAQs</a>
+          <Link href="/about">About us</Link><a href="#faq">FAQs</a><Link href="/contact">Contact us</Link>
         </nav>
-        <Link href="/about" className="ml-auto text-sm font-medium whitespace-nowrap lg:hidden">About us</Link>
+        <nav aria-label="Quick links" className="ml-auto flex gap-4 text-sm font-medium whitespace-nowrap lg:hidden">
+          <Link href="/about">About us</Link><Link href="/contact">Contact</Link>
+        </nav>
         <Actions />
       </header>
       <main>
@@ -119,7 +121,7 @@ export default function HomePage() {
       <footer className={styles.wrap}>
         <Brand />
         <nav className="flex flex-wrap gap-5 text-sm font-medium">
-          <Link href="/about">About us</Link><Link href="/demo">Try for free</Link><Link href="/login">Log in</Link>
+          <Link href="/about">About us</Link><Link href="/contact">Contact us</Link><Link href="/demo">Try for free</Link><Link href="/login">Log in</Link>
           <Link href="/onboarding">Company setup</Link><a href="#faq">FAQs</a>
         </nav>
       </footer>

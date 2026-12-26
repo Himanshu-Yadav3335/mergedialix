@@ -1,4 +1,4 @@
-import type { RegistrationInput, CompleteRegistrationInput, ResetPasswordInput, AcceptInvitationInput, AuthTokensResponse } from '@mergedialix/shared';
+import type { ContactInput, ContactResponse, RegistrationInput, CompleteRegistrationInput, ResetPasswordInput, AcceptInvitationInput, AuthTokensResponse } from '@mergedialix/shared';
 
 const BASE = `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'}/api/v1`;
 const KEY = 'mdx_refresh';
@@ -101,6 +101,10 @@ export async function fetchCsv(path: string): Promise<Blob> {
     throw new Error('Expected a CSV file. Please retry.');
   }
   return response.blob();
+}
+
+export async function sendContact(input: ContactInput): Promise<ContactResponse> {
+  return read<ContactResponse>(await send('/contact', { method: 'POST', body: JSON.stringify(input) }));
 }
 
 export async function requestRegistration(details: RegistrationInput): Promise<void> {

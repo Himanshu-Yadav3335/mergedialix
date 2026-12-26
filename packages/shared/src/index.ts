@@ -1,4 +1,5 @@
 export * from './phone';
+export * from './contact.schema';
 export * from './auth.schema';
 export * from './constants';
 export * from './user.schema';
