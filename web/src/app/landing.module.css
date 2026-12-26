@@ -173,6 +173,11 @@ section.split .tag { color: #8ef1d8; }
   .scene { font-size: min(2.3vw, 15px); }
   .site h1 { font-size: clamp(46px, 10vw, 70px); }
 }
+@media (max-width: 380px) {
+  header.wrap { gap: 6px; }
+  header.wrap > span { font-size: 16px; gap: 5px; }
+  header.wrap > span svg { width: 27px; }
+}
 @media (max-width: 580px) {
   header.wrap .primary { display: none; }
   .phone > p:first-of-type { margin-top: 1.7em; }
