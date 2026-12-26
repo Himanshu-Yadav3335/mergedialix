@@ -2,6 +2,9 @@
 
 ## State
 
+- The public About Us page in `75354c3` is available at `/about` from the homepage header and footer. Its ten sections cover the product, leadership responsibilities, development milestones and future plans. The page links to the demo and company setup.
+- All 39 web tests, web type check and production build passed. Local Chrome checks covered desktop and phone widths, section links and homepage navigation. Production verification is pending.
+
 - Custom sales pipelines in `aa49450` add List and Board views under Leads. Column counts cover loaded leads. Drag a card or use its stage menu to move it. Moves use the existing lead update route and appear in the timeline.
 - Admins can use Pipeline settings to add, rename, colour and reorder up to 50 stages. The first stage is the default for new leads. Existing stage IDs are preserved. The API rejects stale edits and omitted stages on `PUT /api/v1/lead-statuses`.
 - All 301 API tests across 19 suites and 39 web tests passed, along with type checks, both builds and API smoke. Desktop and mobile Chrome checks used sample data. Signed-in production verification remains pending.
