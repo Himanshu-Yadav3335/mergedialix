@@ -1,6 +1,9 @@
-# Handoff (26 December 2026)
+# Handoff (27 December 2026)
 
 ## State
+
+- Contact Us in `8e50689` adds `/contact` and public `POST /api/v1/contact` with validation and rate limits. Render needs `CONTACT_TO`, `RESEND_API_KEY` and `INVITATION_FROM`. Resend sends the enquiry to the configured inbox before attempting a visitor receipt.
+- All 309 API and 41 web tests passed, along with type checks, builds and API smoke. Tests used MongoDB 7.0.24. Production form delivery remains unverified.
 
 - The public About Us page in `75354c3` is available at `/about` from the homepage header and footer. Its ten sections cover the product, leadership responsibilities, development milestones and future plans. The page links to the demo and company setup.
 - All 39 web tests, web type check and production build passed. Local Chrome checks covered desktop and phone widths, section links and homepage navigation. Production verification is pending.
