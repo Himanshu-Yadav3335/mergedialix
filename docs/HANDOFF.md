@@ -1,6 +1,10 @@
-# Handoff (25 December 2026)
+# Handoff (26 December 2026)
 
 ## State
+
+- Team activity in `d6f65f6` supports inclusive IST date ranges, presets, team and rep filters, and totals across all pages. Admins can select a manager. Managers see only their direct reports. Inactive reps remain visible for historical reporting.
+- The dashboard at `/dashboard/team` uses `GET /api/v1/reports/team-activity` and downloads all filtered rows from `GET /api/v1/reports/export`. The original single-date response remains compatible. CSV talk time is in seconds.
+- All 291 API tests across 19 suites and 34 web tests passed, along with both API type checks, web type check, builds and API smoke. Chrome checks used simulated responses at desktop and mobile widths. Signed-in production verification remains pending.
 
 - Round-robin assignment in `fc21e4f` is optional on new leads and CSV imports. Admins share a company rotation. Each manager rotates among active direct reps. Manual assignment remains the default. Invalid, duplicate and failed rows consume no turn.
 - The lead timeline shows new assignments and transfers, hiding names outside the viewer's scope. Earlier records were not backfilled.
