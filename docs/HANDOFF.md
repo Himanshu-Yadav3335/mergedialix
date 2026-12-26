@@ -2,6 +2,10 @@
 
 ## State
 
+- Dashboard alerts in `e829e54` refresh every minute through `GET /api/v1/reports/alerts`. The bell counts overdue pending tasks and active reps with no logged outgoing call in the last two hours. Task and rep links open the filtered agenda or team report.
+- Call checks run weekdays from 11 AM until 6 PM IST, assuming a 9 AM start. Delayed sync can affect results. Admins see company alerts, managers see their own and direct reports' overdue tasks plus team call alerts, and reps see only their overdue tasks. These alerts are in-app only.
+- All 296 API tests across 19 suites and 36 web tests passed, along with type checks, both builds and API smoke. Desktop and mobile Chrome checks used sample data. Signed-in production verification remains pending.
+
 - Team activity in `d6f65f6` supports inclusive IST date ranges, presets, team and rep filters, and totals across all pages. Admins can select a manager. Managers see only their direct reports. Inactive reps remain visible for historical reporting.
 - The dashboard at `/dashboard/team` uses `GET /api/v1/reports/team-activity` and downloads all filtered rows from `GET /api/v1/reports/export`. The original single-date response remains compatible. CSV talk time is in seconds.
 - All 291 API tests across 19 suites and 34 web tests passed, along with both API type checks, web type check, builds and API smoke. Chrome checks used simulated responses at desktop and mobile widths. Signed-in production verification remains pending.
