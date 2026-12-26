@@ -141,6 +141,76 @@ describe('GET team activity', () => {
     });
   });
 
+  describe('advanced reports', () => {
+    const range = { from: date, to: '2026-12-02' };
+    const download = (user: TestUser) => request(app).get('/api/v1/reports/export')
+      .set('Authorization', 'Bearer ' + tokenFor(user));
+
+    it('validates complete ordered ranges and rejects pagination on exports', async () => {
+      for (const query of [{ from: date }, { to: date }, { ...range, date }, { ...range, to: '2026-11-30' },
+        { ...range, managerId: 'bad' }, { ...range, repId: 'bad' }]) {
+        await get(admin).query(query).expect(400);
+      }
+      await download(admin).query({ ...range, limit: 1 }).expect(400);
+      await download(admin).query({ ...range, companyId: company }).expect(400);
+      await download(admin).query({ ...range, to: '2026-11-30' }).expect(400);
+    });
+
+    it('scopes team and rep filters on both endpoints', async () => {
+      const other = await makeUser(company, '+919800002705', 'rep');
+      const foreign = String((await CompanyModel.create({ name: 'Other', plan: 'starter' }))._id);
+      const outsider = await makeUser(foreign, '+919800002706', 'manager');
+      const outsideRep = await makeUser(foreign, '+919800002707', 'rep', outsider._id);
+      await request(app).get('/api/v1/reports/export').query(range).expect(401);
+      for (const read of [get, download]) {
+        await read(rep).query(range).expect(403);
+        await read(manager).query({ ...range, managerId: String(outsider._id) }).expect(403);
+        await read(manager).query({ ...range, repId: String(other._id) }).expect(404);
+        await read(admin).query({ ...range, repId: String(outsideRep._id) }).expect(404);
+        await read(admin).query({ ...range, managerId: String(outsider._id) }).expect(404);
+        await read(admin).query({ ...range, managerId: String(manager._id), repId: String(other._id) }).expect(404);
+      }
+      const team = await get(admin).query({ ...range, managerId: String(manager._id) }).expect(200);
+      expect(team.body.repCount).toBe(1);
+      expect(team.body.items[0].repId).toBe(String(rep._id));
+    });
+
+    it('totals every page over inclusive IST days and filters individual reps', async () => {
+      const second = await makeUser(company, '+919800002705', 'rep');
+      await runWithTenant(company, async () => {
+        for (const [i, time] of ['2026-11-30T18:29:59Z', '2026-11-30T18:30:00Z',
+          '2026-12-02T18:29:59.999Z', '2026-12-02T18:30:00Z'].entries()) {
+          await CallModel.create({ repId: i < 2 ? rep._id : second._id, startedAt: new Date(time),
+            direction: 'outgoing', durationSeconds: 20, deviceCallId: String(i), phone: '+919876530102' });
+        }
+        await TaskModel.create({ leadId: new mongoose.Types.ObjectId(), assignedTo: second._id,
+          title: 'Call back', dueAt: new Date('2026-12-02T18:29:59Z'), status: 'pending' });
+      });
+      const first = await get(admin).query({ ...range, limit: 1 }).expect(200);
+      expect(first.body.totals).toEqual({ callsMade: 2, connectedCalls: 2, talkTimeSeconds: 40,
+        followUpsDue: 1, missedCalls: 0 });
+      expect(first.body.items).toHaveLength(1);
+      const last = await get(admin).query({ ...range, cursor: first.body.nextCursor }).expect(200);
+      expect(last.body.totals).toEqual(first.body.totals);
+      expect(last.body.items[0].repId).toBe(String(second._id));
+      const single = await get(admin).query({ ...range, repId: String(rep._id) }).expect(200);
+      expect(single.body.totals.callsMade).toBe(1);
+      expect(single.body.totals.followUpsDue).toBe(0);
+      const csv = await download(admin).query(range).expect(200);
+      expect(csv.text).toContain('2026-12-01,2026-12-02,"rep",1,1,20,0,1');
+    });
+
+    it('exports scoped CSV, quotes names and neutralizes formulas', async () => {
+      await makeUser(company, '+919800002705', 'rep');
+      await runWithTenant(company, () => UserModel.updateOne({ _id: rep._id }, { name: '=TEST("a,b")' }).exec());
+      const file = await download(manager).query(range).expect(200);
+      expect(file.headers['content-type']).toMatch(/^text\/csv/);
+      expect(file.headers['content-disposition']).toContain('team-2026-12-01-2026-12-02.csv');
+      expect(file.text.trim().split('\r\n')).toHaveLength(2);
+      expect(file.text).toContain(`"'=TEST(""a,b"")",0,0,0,0,0`);
+    });
+  });
+
   it('requires manager or admin access', async () => {
     await request(app).get(url).expect(401);
     await get(rep).expect(403);

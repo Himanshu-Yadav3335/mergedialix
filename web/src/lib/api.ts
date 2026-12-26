@@ -78,7 +78,7 @@ export function refreshSession(): Promise<AuthTokensResponse | null> {
 }
 
 /** Authenticated request. Refreshes once when the access token has expired. */
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function authenticated(path: string, init?: RequestInit): Promise<Response> {
   let res = await send(path, init);
   if (res.status === 401) {
     if (!(await refreshSession())) {
@@ -87,7 +87,20 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       res = await send(path, init);
     }
   }
-  return read<T>(res);
+  return res;
+}
+
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  return read<T>(await authenticated(path, init));
+}
+
+export async function fetchCsv(path: string): Promise<Blob> {
+  const response = await authenticated(path);
+  if (!response.ok) return read<never>(response);
+  if (!response.headers.get('content-type')?.startsWith('text/csv')) {
+    throw new Error('Expected a CSV file. Please retry.');
+  }
+  return response.blob();
 }
 
 export async function requestRegistration(details: RegistrationInput): Promise<void> {

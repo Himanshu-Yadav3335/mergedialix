@@ -1,8 +1,16 @@
-import type { TeamActivityQuery } from '@mergedialix/shared';
+import type { ReportFilters, TeamActivityQuery } from '@mergedialix/shared';
 import { UnauthorizedError } from '../errors/app-error';
-import { getTeamActivity } from '../services/reports.service';
+import { exportTeamActivity, getTeamActivity } from '../services/reports.service';
 import { getDashboard } from '../services/dashboard.service';
 import { asyncHandler } from '../utils/async-handler';
+
+export const downloadReport = asyncHandler(async (req, res) => {
+  if (!req.auth) throw new UnauthorizedError('MISSING_TOKEN', 'Authentication required');
+  const filters = res.locals.query as ReportFilters;
+  const csv = await exportTeamActivity(req.auth, filters);
+  res.set('Cache-Control', 'private, no-store')
+    .attachment(`team-${filters.from}-${filters.to}.csv`).type('text/csv').send(csv);
+});
 
 export const dashboard = asyncHandler(async (req, res) => {
   if (!req.auth) throw new UnauthorizedError('MISSING_TOKEN', 'Authentication required');

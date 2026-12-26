@@ -1,10 +1,27 @@
 import { z } from 'zod';
 
+const memberId = z.string().regex(/^[a-f\d]{24}$/i);
+const filters = {
+  from: z.iso.date(),
+  to: z.iso.date(),
+  managerId: memberId.optional(),
+  repId: memberId.optional(),
+};
+
+export const reportExportSchema = z.strictObject(filters)
+  .refine(q => q.from <= q.to, 'Start date must be on or before end date.');
+export type ReportFilters = z.infer<typeof reportExportSchema>;
+
 export const teamActivityQuerySchema = z.strictObject({
+  ...filters,
+  from: filters.from.optional(),
+  to: filters.to.optional(),
   date: z.iso.date().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  cursor: z.string().regex(/^[a-f\d]{24}$/i).optional(),
-});
+  cursor: memberId.optional(),
+}).refine(q => q.from === undefined && q.to === undefined ||
+  (q.date === undefined && !!q.from && !!q.to && q.from <= q.to),
+  'Use a single date or an ordered start and end date.');
 
 export type TeamActivityQuery = z.infer<typeof teamActivityQuerySchema>;
 
