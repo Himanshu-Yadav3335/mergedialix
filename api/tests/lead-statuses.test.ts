@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, beforeEach } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import type { UserRole } from '@mergedialix/shared';
+import { AuditLogModel } from '../src/models/audit-log.model';
+import type { LeadStatusResponse, SavePipelineInput, UserRole } from '@mergedialix/shared';
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
 import { runWithTenant } from '../src/db/tenant-context';
@@ -84,6 +85,74 @@ describe('Step 3: Lead Statuses API', () => {
 
     await runWithTenant(companyBId, async () => {
       await LeadStatusModel.create({ name: 'Beta Only', position: 0 });
+    });
+  });
+
+  describe('pipeline settings', () => {
+    const save = (actor: TestUser, stages: unknown[]) => request(app).put(BASE)
+      .set('Authorization', 'Bearer ' + tokenFor(actor)).send({ stages });
+    async function read(actor = adminA): Promise<SavePipelineInput['stages']> {
+      const result = await callGet(BASE, actor).expect(200);
+      return result.body.items.map(({ id, name, updatedAt, color }: LeadStatusResponse) =>
+        ({ id, name, updatedAt, color: color ?? 'blue' }));
+    }
+
+    it('permits only admins and rejects stages from another company', async () => {
+      const stages = await read();
+      await request(app).put(BASE).send({ stages }).expect(401);
+      await save(managerA, stages).expect(403);
+      await save(repA, stages).expect(403);
+      await save(adminB, stages).expect(404);
+      expect((await read(adminB)).map(row => row.name)).toEqual(['Beta Only']);
+    });
+
+    it('rejects duplicate names or IDs, invalid colours, extra fields and omitted stages', async () => {
+      const stages = await read();
+      for (const extra of [{ name: ' new ', color: 'blue' }, { name: 'Test', color: 'invalid' },
+        { name: 'Test', color: 'red', companyId: companyBId }, { ...stages[0], name: 'Copy' }]) {
+        await save(adminA, [...stages, extra]).expect(400);
+      }
+      await save(adminA, []).expect(400);
+      await save(adminA, stages.slice(1)).expect(409);
+      expect(await read()).toEqual(stages);
+    });
+
+    it('preserves existing leads, updates defaults and records later board moves', async () => {
+      const [first, second, last] = await read();
+      const auth = 'Bearer ' + tokenFor(repA);
+      const leads = '/api/v1/leads';
+      const create = (phone: string) => request(app).post(leads).set('Authorization', auth)
+        .send({ name: 'Example', phone }).expect(201);
+      const before = await create('+919800003555');
+      const saved = await save(adminA, [{ name: 'Enquiry', color: 'green' }, second,
+        { ...first, name: 'Qualified', color: 'violet' }, last]).expect(200);
+      const current = await read(repA);
+      expect(current.map(row => row.name)).toEqual(['Enquiry', 'Contacted', 'Qualified', 'Won']);
+      expect(current[2]).toMatchObject({ id: first!.id, color: 'violet' });
+      expect(saved.body.items.map((row: LeadStatusResponse) => row.position)).toEqual([0, 1, 2, 3]);
+      expect((await create('+919800003556')).body.statusId).toBe(current[0]!.id);
+      const path = leads + '/' + before.body.id;
+      expect((await request(app).get(path).set('Authorization', auth).expect(200)).body.statusId).toBe(first!.id);
+      await request(app).patch(path).set('Authorization', auth).send({ statusId: last!.id }).expect(200);
+      const history = await request(app).get(path + '/timeline').set('Authorization', auth).expect(200);
+      expect(history.body.items).toContainEqual(expect.objectContaining({ kind: 'status', from: first!.id, to: last!.id }));
+      expect(await runWithTenant(companyAId, () =>
+        AuditLogModel.countDocuments({ action: 'pipeline.update' }).exec())).toBe(1);
+    });
+
+    it('allows name swaps and rejects stale edits', async () => {
+      const stages = await read();
+      await save(adminA, [{ ...stages[0], name: 'Contacted' }, { ...stages[1], name: 'New' }, stages[2]]).expect(200);
+      await save(adminA, stages).expect(409);
+      expect((await read()).map(row => row.name)).toEqual(['Contacted', 'New', 'Won']);
+    });
+
+    it('prevents simultaneous additions from silently overwriting each other', async () => {
+      const stages = await read();
+      const writes = await Promise.all(['Proposal', 'Quote'].map(name =>
+        save(adminA, [...stages, { name, color: 'amber' }])));
+      expect(writes.map(row => row.status).sort()).toEqual([200, 409]);
+      expect(await read()).toHaveLength(4);
     });
   });
 

@@ -1,19 +1,31 @@
 'use client';
 
+import { PipelineBoard } from '@/components/pipeline-board';
+import { PipelineSettings } from '@/components/pipeline-settings';
+import { applyMove, stageInk } from '@/lib/pipeline';
 import { DeleteLeadDialog } from '@/components/delete-lead-dialog';
 import { activeKeys, canDeleteLead, emptyFilters as EMPTY, leadListPath } from '@/lib/lead-filters';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { LeadListResponse, LeadResponse } from '@mergedialix/shared';
+import type { LeadListResponse, LeadResponse, StageColor } from '@mergedialix/shared';
 import { apiFetch } from '@/lib/api';
 import { buttonClass, errorText, inputClass, useLeadOptions } from '@/lib/leads';
 import { useUser } from '@/lib/user-context';
 
 const labels = { name: 'Name', statusId: 'Status', ownerId: 'Owner', phone: 'Phone', source: 'Source', tag: 'Tag' };
 
+function StageBadge({ name, index, color }: { name: string; index: number; color?: StageColor }) {
+  const ink = stageInk(index, color);
+  return <span className="inline-block max-w-full rounded-full px-2.5 py-1 text-xs font-medium"
+    style={{ color: ink, backgroundColor: ink + '10' }}>{name}</span>;
+}
+
 export default function LeadsPage() {
   const user = useUser();
-  const { statuses, users, error: optionsError } = useLeadOptions();
+  const [board, setBoard] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const { statuses, setStatuses, users, error: optionsError } = useLeadOptions();
   const [draft, setDraft] = useState(EMPTY);
   const [filters, setFilters] = useState(EMPTY);
   const [leads, setLeads] = useState<LeadResponse[]>([]);
@@ -75,6 +87,30 @@ export default function LeadsPage() {
     setNotice('');
   }
 
+  async function move(lead: LeadResponse, statusId: string) {
+    if (moving || busy || lead.statusId === statusId) return;
+    const request = latest.current;
+    setMoving(true);
+    setNotice('');
+    setError('');
+    try {
+      const saved = await apiFetch<LeadResponse>('/leads/' + lead.id, {
+        method: 'PATCH', body: JSON.stringify({ statusId }),
+      });
+      if (latest.current !== request) {
+        void load(null);
+        return;
+      }
+      setLeads(current => applyMove(current, saved, filters.statusId));
+      setNotice(saved.name + ' moved to ' + statusName(saved.statusId) + '.');
+      if (filters.statusId && leads.length === 1 && cursor) void load(null);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setMoving(false);
+    }
+  }
+
   function deleted(lead: LeadResponse) {
     setDeleting(null);
     setNotice(lead.name + ' was deleted.');
@@ -91,6 +127,22 @@ export default function LeadsPage() {
         </Link>
         <Link href="/dashboard/leads/new" className={buttonClass}>+ New lead</Link>
       </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Lead view" className="flex rounded-xl bg-slate-200/70 p-1">
+          {['List', 'Board'].map(view => <button key={view} aria-pressed={board === (view === 'Board')}
+            className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-blue-700 aria-pressed:shadow-sm"
+            disabled={moving} onClick={() => setBoard(view === 'Board')}>{view}</button>)}
+        </div>
+        {user.role === 'admin' && <button className="text-sm font-medium text-blue-700 hover:underline"
+          disabled={moving || !statuses.length} onClick={() => setSettings(true)}>Pipeline settings</button>}
+      </div>
+      {settings && user.role === 'admin' && <PipelineSettings stages={statuses} close={() => setSettings(false)}
+        saved={items => {
+          setStatuses(items);
+          setSettings(false);
+          setNotice('Pipeline saved.');
+        }} />}
 
       <form role="search" onSubmit={search} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap gap-2">
@@ -178,7 +230,12 @@ export default function LeadsPage() {
           ) : <Link className="mt-2 inline-block text-sm text-blue-700 hover:underline" href="/dashboard/leads/new">Create a lead</Link>}
         </div>
       )}
-      {!!leads.length && (
+      {board && !statuses.length && <p role="status" className="text-sm text-slate-600">No pipeline stages available yet.</p>}
+      {board && !!statuses.length && (leads.length > 0 || (!busy && !error)) && (
+        <PipelineBoard stages={statuses} leads={leads} ownerName={ownerName}
+          move={move} disabled={moving || busy} more={!!cursor} />
+      )}
+      {!board && !!leads.length && (
         <div className="md:overflow-hidden md:rounded-2xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
           <table className="block w-full text-left text-sm md:table md:table-fixed">
             <caption className="sr-only">Leads matching the current filters</caption>
@@ -202,7 +259,8 @@ export default function LeadsPage() {
                     </div>
                   </td>
                   <td className="col-span-2">
-                    <span className="inline-block max-w-full rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800">{statusName(lead.statusId)}</span>
+                    <StageBadge name={statusName(lead.statusId)} index={statuses.findIndex(s => s.id === lead.statusId)}
+                      color={statuses.find(s => s.id === lead.statusId)?.color} />
                   </td>
                   <td><span className="block text-xs text-slate-500 md:hidden">Owner</span>{ownerName(lead.ownerId)}</td>
                   <td><span className="block text-xs text-slate-500 md:hidden">Source</span>{lead.source ?? '—'}</td>
@@ -223,7 +281,7 @@ export default function LeadsPage() {
         </div>
       )}
       {cursor && (
-        <button disabled={busy} className="w-full rounded-lg border border-slate-200 bg-white py-3 text-sm font-medium text-blue-700"
+        <button disabled={busy || moving} className="w-full rounded-lg border border-slate-200 bg-white py-3 text-sm font-medium text-blue-700"
           onClick={() => void load(cursor)}>{busy ? 'Loading…' : 'Load more leads'}</button>
       )}
       {deleting && canDeleteLead(user.role) && (

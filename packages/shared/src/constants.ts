@@ -22,5 +22,6 @@ export const AUDIT_ACTIONS = [
   'lead.update',
   'lead.delete',
   'lead.assign',
+  'pipeline.update',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

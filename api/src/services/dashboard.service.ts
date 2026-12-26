@@ -31,7 +31,7 @@ export async function getDashboard(auth: ScopeAuth, now = new Date()): Promise<D
       { $limit: 5 },
       { $project: { _id: 0, source: { $cond: [{ $eq: ['$_id', ''] }, null, '$_id'] }, count: 1 } },
     ]).exec(),
-    LeadStatusModel.find().select('name').sort({ position: 1 }).lean().exec(),
+    LeadStatusModel.find().select('name color').sort({ position: 1 }).lean().exec(),
     CallModel.aggregate<{ _id: string; made: number; connected: number }>([
       { $match: {
         ...callScope, direction: 'outgoing', startedAt: { $gte: new Date(start), $lte: now },
@@ -53,7 +53,7 @@ export async function getDashboard(auth: ScopeAuth, now = new Date()): Promise<D
     const id = String(status._id);
     const count = counts.get(id) ?? 0;
     counts.delete(id);
-    return { id, name: status.name, count };
+    return { id, name: status.name, count, ...(status.color && { color: status.color }) };
   });
   if (counts.size) {
     pipeline.push({ id: 'unknown', name: 'Unknown status', count: [...counts.values()].reduce((a, b) => a + b, 0) });

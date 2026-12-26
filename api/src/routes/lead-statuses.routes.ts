@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import { listLeadStatusesQuerySchema } from '@mergedialix/shared';
+import { listLeadStatusesQuerySchema, savePipelineSchema } from '@mergedialix/shared';
 import { createLeadStatusesController } from '../controllers/lead-statuses.controller';
-import { validateQuery } from '../middleware/validate.middleware';
+import { requireRole } from '../middleware/require-role.middleware';
+import { validateBody, validateQuery } from '../middleware/validate.middleware';
 import {
   defaultLeadStatusesService,
   LeadStatusesService,
@@ -15,6 +16,9 @@ export function createLeadStatusesRouter(
   const controller = createLeadStatusesController(service);
 
   router.get('/', validateQuery(listLeadStatusesQuerySchema), controller.list);
+
+  router.put('/', requireRole('admin'), validateQuery(listLeadStatusesQuerySchema),
+    validateBody(savePipelineSchema), controller.save);
 
   return router;
 }

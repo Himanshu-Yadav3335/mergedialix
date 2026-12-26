@@ -41,5 +41,5 @@ export function useLeadOptions() {
     }
   }, [role]);
 
-  return { statuses, users, error };
+  return { statuses, setStatuses, users, error };
 }

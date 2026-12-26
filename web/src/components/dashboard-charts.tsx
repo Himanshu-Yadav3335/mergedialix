@@ -1,3 +1,4 @@
+import { stageInk } from '@/lib/pipeline';
 import { useState } from 'react';
 import type { DashboardSummary } from '@mergedialix/shared';
 
@@ -61,11 +62,12 @@ export function PipelineChart({ data, total }: { data: DashboardSummary; total: 
   const remaining = total - sources.reduce((sum, row) => sum + row.count, 0);
   if (remaining > 0) sources.push({ id: 'other-sources', name: 'All other sources', count: remaining });
   const pipeline = bySource ? sources : data.pipeline;
+  const ink = (i: number) => bySource ? palette[i % palette.length] : stageInk(i, pipeline[i]?.color);
   let offset = 0;
   const stops = pipeline.map(({ count }, index) => {
     const start = offset;
     offset += total ? count / total * 100 : 0;
-    return palette[index % palette.length] + ' ' + start + '% ' + offset + '%';
+    return ink(index) + ' ' + start + '% ' + offset + '%';
   });
   return (
     <section className="panel p-5 sm:p-6">
@@ -89,7 +91,7 @@ export function PipelineChart({ data, total }: { data: DashboardSummary; total: 
         <ul className="max-h-48 min-w-32 flex-1 space-y-3 overflow-auto text-sm">
           {pipeline.map((stage, i) => (
             <li key={stage.id} className="flex items-center gap-2">
-              <span className="size-2.5 shrink-0 rounded-full" style={{ background: palette[i % palette.length] }} />
+              <span className="size-2.5 shrink-0 rounded-full" style={{ background: ink(i) }} />
               <span className="truncate text-slate-600" title={stage.name}>{stage.name}</span>
               <strong className="ml-auto font-semibold tabular-nums">{stage.count}</strong>
             </li>

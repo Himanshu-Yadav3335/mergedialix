@@ -1,3 +1,4 @@
+import type { StageColor } from './lead-status.schema';
 import { z } from 'zod';
 
 const memberId = z.string().regex(/^[a-f\d]{24}$/i);
@@ -41,7 +42,7 @@ export interface WorkspaceAlerts {
 export const dashboardQuerySchema = z.strictObject({});
 export interface DashboardSummary {
   asOf: string;
-  pipeline: { id: string; name: string; count: number }[];
+  pipeline: { id: string; name: string; count: number; color?: StageColor }[];
   sources: { source: string | null; count: number }[];
   activity: { date: string; made: number; connected: number }[];
   overdue: number;
