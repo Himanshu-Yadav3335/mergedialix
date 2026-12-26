@@ -202,6 +202,8 @@ export class TasksService {
     const scope = await buildOwnerScopeFilter(auth, 'assignedTo');
     const conditions: Array<Record<string, unknown>> = [scope];
 
+    if (query.taskId) conditions.push({ _id: new Types.ObjectId(query.taskId) });
+
     // ANDed with the role scope, so another user's or company's lead adds nothing.
     if (query.leadId) {
       conditions.push({ leadId: new Types.ObjectId(query.leadId) });

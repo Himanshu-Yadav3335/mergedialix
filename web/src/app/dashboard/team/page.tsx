@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { alertTarget } from '@/lib/alerts';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import type { ReportFilters, UserResponse } from '@mergedialix/shared';
 import { Icon } from '@/components/workspace-icons';
 import { apiFetch, fetchCsv } from '@/lib/api';
@@ -18,15 +20,22 @@ export default function TeamPage() {
   if (!canViewTeam(user.role)) {
     return <p role="alert">Only managers and admins can view team activity.</p>;
   }
-  return <TeamReports admin={user.role === 'admin'} />;
+  return <Suspense fallback={<p role="status">Loading team activity…</p>}>
+    <ReportRoute admin={user.role === 'admin'} />
+  </Suspense>;
 }
 
-function TeamReports({ admin }: { admin: boolean }) {
+function ReportRoute({ admin }: { admin: boolean }) {
+  const id = alertTarget(useSearchParams().get('repId'));
+  return <TeamReports key={id} admin={admin} initialRep={id} />;
+}
+
+function TeamReports({ admin, initialRep }: { admin: boolean; initialRep: string }) {
   const [preset, setPreset] = useState<Preset | 'Custom'>('Today');
   const [dates, setDates] = useState(() => dateRange('Today'));
   const startInput = useRef<HTMLInputElement>(null);
   const [managerId, setManager] = useState('');
-  const [repId, setRep] = useState('');
+  const [repId, setRep] = useState(initialRep);
   const [members, setMembers] = useState<UserResponse[]>([]);
   const [failed, setFailed] = useState(false);
 

@@ -43,6 +43,7 @@ export function FollowUpAgenda({ query, heading, now, changed }: AgendaProps) {
       } else {
         await apiFetch('/tasks/' + id + '/complete', { method: 'POST' });
       }
+      window.dispatchEvent(new Event('alerts-changed'));
       changed(reschedule ? 'Follow-up rescheduled.' : 'Follow-up completed.');
     } catch (err) {
       setFailure(errorText(err));

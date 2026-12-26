@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import type { AuthUserSummary } from '@mergedialix/shared';
+import { AlertBell } from '@/components/alert-bell';
 import { Brand, Icon } from '@/components/workspace-icons';
 import { logout, refreshSession } from '@/lib/api';
 import { canViewTeam } from '@/lib/reports';
@@ -46,7 +47,8 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
     <UserContext.Provider value={user}>
       <aside className="border-b border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-60 lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between px-5 py-4 lg:py-7">
-          <Link href="/dashboard"><Brand /></Link>
+          <Link href="/dashboard" className="mr-auto"><Brand /></Link>
+          <AlertBell />
           <button onClick={handleLogout} aria-label="Log out" className="p-2 text-slate-600 lg:hidden"><Icon name="logout" /></button>
         </div>
         <div className="hidden px-6 pt-5 pb-3 text-[11px] font-semibold tracking-widest text-slate-500 uppercase lg:block">Workspace</div>

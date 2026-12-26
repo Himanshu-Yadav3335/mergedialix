@@ -60,6 +60,7 @@ export const listTasksQuerySchema = z.strictObject({
   from: dateRange.from.optional(),
   to: dateRange.to.optional(),
   due: z.enum(TASK_DUE_FILTERS).optional(),
+  taskId: objectIdString.optional(),
   leadId: objectIdString.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().trim().min(1).max(128).optional(),

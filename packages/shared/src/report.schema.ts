@@ -25,6 +25,19 @@ export const teamActivityQuerySchema = z.strictObject({
 
 export type TeamActivityQuery = z.infer<typeof teamActivityQuerySchema>;
 
+export const alertsQuerySchema = z.strictObject({ afterRep: memberId.optional() });
+export type AlertsQuery = z.infer<typeof alertsQuerySchema>;
+
+export interface WorkspaceAlerts {
+  asOf: string;
+  overdueCount: number;
+  overdue: { id: string; title: string; assignee: string; dueAt: string }[];
+  inactiveCount: number;
+  inactive: { id: string; name: string }[];
+  since: string | null;
+  nextRep: string | null;
+}
+
 export const dashboardQuerySchema = z.strictObject({});
 export interface DashboardSummary {
   asOf: string;

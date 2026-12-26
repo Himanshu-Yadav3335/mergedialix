@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { alertTarget } from '@/lib/alerts';
+import { Suspense, useEffect, useState } from 'react';
 import type { CalendarCounts, TaskDueFilter } from '@mergedialix/shared';
 import { FollowUpAgenda } from '@/components/follow-up-agenda';
 import { apiFetch } from '@/lib/api';
@@ -11,10 +14,21 @@ const tabs = ['today', 'upcoming', 'overdue'] as const;
 const arrow = 'grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50';
 
 export default function FollowUpsPage() {
+  return <Suspense fallback={<p role="status">Loading follow-ups…</p>}><FollowUpRoute /></Suspense>;
+}
+
+function FollowUpRoute() {
+  const params = useSearchParams();
+  const taskId = alertTarget(params.get('taskId'));
+  const overdue = params.get('due') === 'overdue';
+  return <AgendaPage key={taskId || String(overdue)} taskId={taskId} overdue={overdue} />;
+}
+
+function AgendaPage({ taskId, overdue }: { taskId: string; overdue: boolean }) {
   const [now, setNow] = useState(() => new Date());
   const today = istDay(now);
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [filter, setFilter] = useState<TaskDueFilter>('today');
+  const [filter, setFilter] = useState<TaskDueFilter>(overdue ? 'overdue' : 'today');
   const [selected, setSelected] = useState('');
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState('');
@@ -30,6 +44,15 @@ export default function FollowUpsPage() {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  if (taskId) return <section className="mx-auto max-w-2xl space-y-4">
+    <Link href="/dashboard/follow-ups?due=overdue" className="text-sm font-medium text-blue-700 hover:underline">
+      ← All overdue follow-ups
+    </Link>
+    {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
+    <FollowUpAgenda key={revision} query={'due=overdue&taskId=' + taskId} now={now} changed={refresh}
+      heading="Overdue follow-up" />
+  </section>;
 
   function selectDay(day: string) {
     setSelected(day);

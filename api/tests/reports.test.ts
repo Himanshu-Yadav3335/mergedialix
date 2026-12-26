@@ -12,6 +12,7 @@ import { UserModel } from '../src/models/user.model';
 import { TaskModel } from '../src/models/task.model';
 import { LeadModel } from '../src/models/lead.model';
 import { LeadStatusModel } from '../src/models/lead-status.model';
+import { activityWindow, getAlerts } from '../src/services/alerts.service';
 import { getDashboard } from '../src/services/dashboard.service';
 async function makeUser(
   companyId: string,
@@ -138,6 +139,103 @@ describe('GET team activity', () => {
         expect(data.remainingToday).toBe(1);
         expect(data.nextTasks.map(task => task.title)).toEqual(['1', '2', '3', '4', '5']);
       });
+    });
+  });
+
+  describe('workspace alerts', () => {
+    const endpoint = '/api/v1/reports/alerts';
+    const read = (actor: TestUser, path = endpoint) =>
+      request(app).get(path).set('Authorization', 'Bearer ' + tokenFor(actor));
+    const snapshot = (actor: TestUser, now: Date, afterRep?: string) =>
+      runWithTenant(company, () => getAlerts({
+        companyId: company, role: actor.role, userId: String(actor._id),
+      }, { afterRep }, now));
+
+    it('requires a session and rejects scope overrides and malformed cursors', async () => {
+      await request(app).get(endpoint).expect(401);
+      for (const query of [{ companyId: company }, { managerId: company }, { afterRep: 'bad' }]) {
+        await read(manager).query(query).expect(400);
+      }
+    });
+
+    it('limits task alerts and task links by tenant and assignee, including manager self', async () => {
+      const other = await makeUser(company, '+919800002705', 'rep');
+      const b = await CompanyModel.create({ name: 'Foreign', plan: 'starter' });
+      const outside = await makeUser(String(b._id), '+919800002706', 'rep');
+      const task = (actor: TestUser, title: string, status: TaskStatus = 'pending', offset = -60000) =>
+        runWithTenant(String(actor.companyId), () => TaskModel.create({
+          assignedTo: actor._id, leadId: new mongoose.Types.ObjectId(), title, status,
+          dueAt: new Date(Date.now() + offset),
+        }));
+      const mine = await task(rep, 'Rep task');
+      await task(manager, 'Manager task');
+      const unrelated = await task(other, 'Unrelated');
+      const foreign = await task(outside, 'Foreign');
+      await task(rep, 'Done', 'completed');
+      await task(rep, 'Later', 'pending', 60000);
+      for (const [actor, count] of [[rep, 1], [manager, 2], [admin, 3]] as const) {
+        const response = await read(actor).expect(200);
+        expect(response.body.overdueCount).toBe(count);
+        expect(response.body.overdue).toHaveLength(count);
+        expect(response.body.overdue[0]).toMatchObject({ title: 'Rep task', assignee: 'rep' });
+        expect(response.text).not.toContain('Foreign');
+        const tasks = (id: string) => read(actor, '/api/v1/tasks').query({ due: 'overdue', taskId: id });
+        expect((await tasks(String(foreign._id)).expect(200)).body.items).toEqual([]);
+        expect((await tasks(String(mine._id)).expect(200)).body.items).toHaveLength(1);
+        if (actor !== admin) expect((await tasks(String(unrelated._id)).expect(200)).body.items).toEqual([]);
+      }
+    });
+
+    it('uses a full weekday window in IST and stops at shift end', () => {
+      const at = (time: string) => activityWindow(new Date('2030-01-07T' + time + '+05:30'));
+      expect(at('10:59:59')).toBeNull();
+      expect(at('11:00:00')).toEqual(new Date('2030-01-07T09:00:00+05:30'));
+      expect(at('17:59:59')).not.toBeNull();
+      expect(at('18:00:00')).toBeNull();
+      expect(activityWindow(new Date('2030-01-06T12:00:00+05:30'))).toBeNull();
+    });
+
+    it('counts only logged outgoing attempts in scope and suppresses disabled reps and rep viewers', async () => {
+      const now = new Date('2030-01-07T12:00:00+05:30');
+      const other = await makeUser(company, '+919800002705', 'rep');
+      const b = await CompanyModel.create({ name: 'Foreign', plan: 'starter' });
+      await makeUser(String(b._id), '+919800002706', 'rep');
+      const call = (direction: CallDirection, offset: number) => runWithTenant(company, () => CallModel.create({
+        direction, durationSeconds: 0, deviceCallId: String(offset), phone: rep.phone, repId: rep._id,
+        startedAt: new Date(now.getTime() + offset),
+      }));
+      await call('outgoing', -7200001);
+      await call('incoming', -1000);
+      await call('outgoing', 1);
+      expect((await snapshot(admin, now)).inactiveCount).toBe(2);
+      expect((await snapshot(manager, now)).inactive).toEqual([{ id: String(rep._id), name: 'rep' }]);
+      expect((await snapshot(rep, now)).inactiveCount).toBe(0);
+      await call('outgoing', -7200000);
+      expect((await snapshot(manager, now)).inactive).toEqual([]);
+      await runWithTenant(company, () => UserModel.updateOne({ _id: other._id }, { isActive: false }).exec());
+      expect((await snapshot(admin, now)).inactiveCount).toBe(0);
+    });
+
+    it('keeps full counts across bounded previews and clears resolved tasks', async () => {
+      const now = new Date('2030-01-07T12:00:00+05:30');
+      for (let i = 0; i < 9; i++) {
+        await makeUser(company, '+91980000271' + i, 'rep', manager._id);
+        await runWithTenant(company, () => TaskModel.create({
+          assignedTo: rep._id, leadId: new mongoose.Types.ObjectId(), title: String(i),
+          dueAt: new Date(now.getTime() - i - 1),
+        }));
+      }
+      const first = await snapshot(manager, now);
+      expect(first.overdueCount).toBe(9);
+      expect(first.overdue).toHaveLength(8);
+      expect(first.overdue[0]?.title).toBe('8');
+      expect(first.inactiveCount).toBe(10);
+      expect(first.inactive).toHaveLength(8);
+      const next = await snapshot(manager, now, first.nextRep!);
+      expect(next.nextRep).toBeNull();
+      expect(new Set([...first.inactive, ...next.inactive].map(row => row.id)).size).toBe(10);
+      await runWithTenant(company, () => TaskModel.updateOne({ _id: first.overdue[0]!.id }, { status: 'completed' }).exec());
+      expect((await snapshot(manager, now)).overdueCount).toBe(8);
     });
   });
 
