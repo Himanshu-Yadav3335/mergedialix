@@ -2,6 +2,9 @@
 
 ## State
 
+- Careers in `3b91765` adds `/careers` and `/dashboard/recruitment`. Only admins of the configured hiring company manage openings and applications. See `docs/CAREERS.md` for private bucket and Render setup. No openings are seeded.
+- All 319 API and 43 web tests passed with type checks, builds and API smoke. Local Chrome checks used simulated responses. Production résumé storage and application email delivery remain unverified.
+
 - Contact Us in `8e50689` adds `/contact` and public `POST /api/v1/contact` with validation and rate limits. Render needs `CONTACT_TO`, `RESEND_API_KEY` and `INVITATION_FROM`. Resend sends the enquiry to the configured inbox before attempting a visitor receipt.
 - All 309 API and 41 web tests passed, along with type checks, builds and API smoke. Tests used MongoDB 7.0.24. Production form delivery remains unverified.
 
