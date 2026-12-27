@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import { requestIdMiddleware } from './middleware/request-id.middleware';
 import { tenantMiddleware } from './middleware/tenant.middleware';
 import { createContactRouter } from './routes/contact.routes';
+import { publicCareers, recruitment } from './routes/careers.routes';
 import { createAuthRouter } from './routes/auth.routes';
 import { createUsersRouter } from './routes/users.routes';
 import { AuthService, defaultAuthService } from './services/auth.service';
@@ -55,6 +56,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       exposedHeaders: ['X-Request-Id'],
     }),
   );
+  // Only the application endpoint accepts a larger JSON body for its PDF.
+  app.use('/api/v1/careers', publicCareers());
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', (_req, res) => {
@@ -74,6 +77,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Secure by default: everything mounted below this line requires a valid JWT
   // and runs inside the tenant context taken from that JWT.
   apiV1.use(authenticate, tenantMiddleware);
+  apiV1.use('/recruitment', recruitment());
 
   apiV1.use('/users/me/excluded-numbers', createExcludedNumbersRouter());
   apiV1.use('/users', createUsersRouter());

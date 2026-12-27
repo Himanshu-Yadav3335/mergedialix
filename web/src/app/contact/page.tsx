@@ -45,7 +45,7 @@ export default function ContactPage() {
     </main>
     <footer className={s.bar}>
       <Link href="/"><Brand /></Link>
-      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/about">About us</Link><Link href="/onboarding">Get started</Link></nav>
+      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/about">About us</Link><Link href="/careers">Careers</Link><Link href="/onboarding">Get started</Link></nav>
     </footer>
   </div>;
 }

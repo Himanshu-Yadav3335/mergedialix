@@ -11,7 +11,7 @@ interface Mail {
   subject: string;
 }
 
-async function queue(mail: Mail, key: string) {
+export async function queue(mail: Mail, key: string) {
   const { apiKey, from } = env.invitationEmail;
   try {
     const response = await fetch('https://api.resend.com/emails', {

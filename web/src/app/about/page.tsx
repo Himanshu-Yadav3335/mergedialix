@@ -165,7 +165,7 @@ export default function AboutPage() {
     </main>
     <footer className={s.bar}>
       <Link href="/"><Brand /></Link>
-      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/contact">Contact us</Link><Link href="/demo">Demo</Link><Link href="/login">Log in</Link></nav>
+      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/careers">Careers</Link><Link href="/contact">Contact us</Link><Link href="/demo">Demo</Link><Link href="/login">Log in</Link></nav>
     </footer>
   </div>;
 }

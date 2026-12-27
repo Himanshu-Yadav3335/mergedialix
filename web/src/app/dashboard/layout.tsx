@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import type { AuthUserSummary } from '@mergedialix/shared';
 import { AlertBell } from '@/components/alert-bell';
 import { Brand, Icon } from '@/components/workspace-icons';
-import { logout, refreshSession } from '@/lib/api';
+import { apiFetch, logout, refreshSession } from '@/lib/api';
 import { canViewTeam } from '@/lib/reports';
 import { UserContext } from '@/lib/user-context';
 
@@ -17,6 +17,7 @@ const links = [
   ['/dashboard/team', 'Team activity', 'chart', 'Team'],
   ['/dashboard/leads/import', 'Import CSV', 'import', 'Import'],
   ['/dashboard/members', 'Members', 'members', 'Users'],
+  ['/dashboard/recruitment', 'Recruitment', 'members', 'Hiring'],
 ] as const;
 
 export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -24,6 +25,13 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const pathname = usePathname();
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [error, setError] = useState('');
+  const [hiring, setHiring] = useState(false);
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    apiFetch<{ enabled: boolean }>('/recruitment/access')
+      .then(result => setHiring(result.enabled)).catch(() => setHiring(false));
+  }, [user]);
 
   useEffect(() => {
     refreshSession()
@@ -56,6 +64,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
           {links.map(([href, title, icon, short]) => {
             if (icon === 'chart' && !canViewTeam(user.role)) return null;
             if (icon === 'members' && user.role !== 'admin') return null;
+            if (href === '/dashboard/recruitment' && !hiring) return null;
             return (
               <Link key={href} href={href} aria-label={title} aria-current={active?.[0] === href ? 'page' : undefined}
                 className="flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 aria-[current=page]:bg-blue-50 aria-[current=page]:font-semibold aria-[current=page]:text-blue-700 sm:flex-none sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-sm lg:gap-3 lg:py-3">

@@ -70,6 +70,14 @@ export const env = {
   IS_PRODUCTION: isProduction,
   IS_TEST: isTest,
   contactTo: process.env.CONTACT_TO?.trim() ?? '',
+  careers: {
+    company: process.env.CAREERS_COMPANY_ID?.trim().toLowerCase() ?? '',
+    bucket: process.env.CAREERS_BUCKET?.trim() ?? '',
+    region: process.env.CAREERS_REGION?.trim() ?? '',
+    endpoint: process.env.CAREERS_ENDPOINT?.trim() || undefined,
+    accessKeyId: process.env.CAREERS_ACCESS_KEY_ID?.trim() ?? '',
+    secretAccessKey: process.env.CAREERS_SECRET_ACCESS_KEY?.trim() ?? '',
+  },
   invitationEmail: {
     apiKey: process.env.RESEND_API_KEY?.trim() ?? '',
     from: process.env.INVITATION_FROM?.trim() ?? '',
