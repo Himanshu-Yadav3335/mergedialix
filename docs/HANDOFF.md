@@ -2,6 +2,9 @@
 
 ## State
 
+- Workspace setup layout in `2a5e3c4` adds a full-width welcome banner, responsive checklist, progress ring and quick links at `/dashboard/welcome`. The Android shortcut expands the existing instructions. No API changes.
+- All 58 web tests, type checking and the production build passed. Local Chrome checks used simulated data at eight widths from 320 to 1440 px and covered profile editing, retry, completion and rep access. Signed-in production verification remains pending.
+
 - Guided onboarding in `8485263` adds an admin checklist at `/dashboard/welcome` and authenticated GET and PATCH handlers at `/api/v1/workspace-setup`. Admins can rename their company. Progress reflects the current company name, a teammate with credentials or a valid invitation, a lead, a linked call and a pending or completed task. Android installation remains pilot-based.
 - API tests increased from 330 to 333 and web tests from 55 to 58. All passed along with type checks, both builds and API smoke. The API suite used cached MongoDB 8.3.16. Local Chrome checks used simulated data at 320–1440 px. Signed-in production verification remains pending.
 
