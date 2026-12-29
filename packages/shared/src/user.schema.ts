@@ -18,6 +18,15 @@ export const registrationSchema = z.strictObject({
 });
 export type RegistrationInput = z.infer<typeof registrationSchema>;
 
+export const workspaceProfileSchema = registrationSchema.pick({ companyName: true });
+export interface WorkspaceSetup {
+  companyName: string;
+  hasTeammate: boolean;
+  hasLead: boolean;
+  hasSyncedCall: boolean;
+  hasFollowUp: boolean;
+}
+
 export const issueInvitationSchema = z.strictObject({
   email: emailSchema,
   sendEmail: z.boolean().optional(),

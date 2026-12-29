@@ -12,6 +12,7 @@ import { UserContext } from '@/lib/user-context';
 
 const links = [
   ['/dashboard', 'Overview', 'overview', 'Home'],
+  ['/dashboard/welcome', 'Workspace setup', 'setup', 'Setup'],
   ['/dashboard/leads', 'Leads', 'leads', 'Leads'],
   ['/dashboard/follow-ups', 'Follow-ups', 'calendar', 'Tasks'],
   ['/dashboard/attendance', 'Attendance', 'clock', 'Time'],
@@ -64,6 +65,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
         <div className="hidden px-6 pt-5 pb-3 text-[11px] font-semibold tracking-widest text-slate-500 uppercase lg:block">Workspace</div>
         <nav aria-label="Workspace" className="flex gap-1 overflow-x-auto px-2 pb-2 sm:px-3 sm:pb-3 lg:flex-col lg:overflow-y-auto">
           {links.map(([href, title, icon, short]) => {
+            if (href === '/dashboard/welcome' && user.role !== 'admin') return null;
             if (icon === 'chart' && !canViewTeam(user.role)) return null;
             if (icon === 'members' && user.role !== 'admin') return null;
             if (href === '/dashboard/recruitment' && !hiring) return null;

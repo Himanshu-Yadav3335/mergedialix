@@ -18,6 +18,7 @@ import { createLeadNotesRouter } from './routes/lead-notes.routes';
 import { createTasksRouter } from './routes/tasks.routes';
 import { createReportsRouter } from './routes/reports.routes';
 import { createAttendanceRouter } from './routes/attendance.routes';
+import { createWorkspaceSetupRouter } from './routes/workspace-setup.routes';
 import { createLeadStatusesRouter } from './routes/lead-statuses.routes';
 import { createCallsRouter, createExcludedNumbersRouter } from './routes/calls.routes';
 
@@ -88,6 +89,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   apiV1.use('/tasks', createTasksRouter());
   apiV1.use('/reports', createReportsRouter());
   apiV1.use('/attendance', createAttendanceRouter());
+  apiV1.use('/workspace-setup', createWorkspaceSetupRouter());
   apiV1.use('/lead-statuses', createLeadStatusesRouter());
 
   if (options.mountExtraRoutes) {
