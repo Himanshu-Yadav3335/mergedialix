@@ -1,6 +1,9 @@
-# Handoff (29 December 2026)
+# Handoff (30 December 2026)
 
 ## State
+
+- Billing pilot in `119a4c1` adds `/dashboard/billing` for admins and `/api/v1/billing`. See `docs/BILLING.md` for setup and recovery. Only select a dedicated test workspace. Setting BILLING_TEST_COMPANY_ID restricts Growth features immediately, even without working credentials. Live payments are disabled.
+- API tests increased from 333 to 338 and web tests from 58 to 60. All passed with type checks, both builds and API smoke. Chrome checks with simulated data covered 320–1440 px, annual pricing, checkout creation and rep restrictions. Razorpay sandbox payments, webhook delivery, provider invoices and production deployment remain unverified.
 
 - Workspace setup layout in `2a5e3c4` adds a full-width welcome banner, responsive checklist, progress ring and quick links at `/dashboard/welcome`. The Android shortcut expands the existing instructions. No API changes.
 - All 58 web tests, type checking and the production build passed. Local Chrome checks used simulated data at eight widths from 320 to 1440 px and covered profile editing, retry, completion and rep access. Signed-in production verification remains pending.
