@@ -2,6 +2,9 @@
 
 ## State
 
+- Attendance in `8227c15` adds `/dashboard/attendance` with one shift per IST day, breaks, monthly calendars, team reports and CSV exports. The weekday schedule is 9 am to 6 pm IST. Check-ins from 9:01 am count as late. Unclosed days are incomplete and excluded from worked hours.
+- All 330 API and 50 web tests passed, along with type checks, builds and API smoke. Local Chrome checks covered a complete shift, employee filtering and CSV download against a temporary database. Production verification remains pending.
+
 - Sales analytics in `5c59141` adds `/dashboard/analytics` for admins and managers. Conversion measures the share of leads created during the selected IST period currently in the chosen stage. The leaderboard shows ten reps and CSV includes all filtered reps.
 - All 324 API and 46 web tests passed, along with type checks, builds and API smoke. Local Chrome checks covered layouts and roles with simulated data. The local demo API returned four reps. Signed-in production verification remains pending.
 
