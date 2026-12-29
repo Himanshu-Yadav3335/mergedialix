@@ -6,6 +6,9 @@ import { workspaceProfileSchema, type WorkspaceSetup } from '@mergedialix/shared
 import { Icon } from '@/components/workspace-icons';
 import { apiFetch } from '@/lib/api';
 import { setupProgress } from '@/lib/setup-progress';
+import s from './welcome.module.css';
+
+const icons = { profile: 'overview', team: 'members', lead: 'leads', sync: 'phone', task: 'calendar' } as const;
 
 const action = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50';
 const endpoint = '/workspace-setup';
@@ -55,7 +58,7 @@ function Profile({ name, onSaved }: { name: string; onSaved: (name: string) => v
 function AndroidGuide({ synced }: { synced: boolean }) {
   return <>
     <p>{synced ? 'A synced call has been linked to a lead in this workspace.' : 'Waiting for a call linked to a lead. Your team can use an existing business SIM.'}</p>
-    <details className="mt-2">
+    <details id="android-guide" className="mt-2">
       <summary className="cursor-pointer py-2 font-semibold text-blue-700">Android setup instructions</summary>
       <ol className="list-decimal space-y-2 pl-5">
         <li>Install Mergedialix Pilot from your team’s approved Android installer. <Link href="/contact" className="text-blue-700 underline">Request pilot access</Link> if you need it.</li>
@@ -136,32 +139,69 @@ export function SetupGuide() {
     </>,
   };
 
+  function showAndroid() {
+    const guide = document.getElementById('android-guide');
+    if (guide instanceof HTMLDetailsElement) {
+      guide.open = true;
+      guide.querySelector('summary')?.focus({ preventScroll: true });
+    }
+  }
+
   return <>
-    <div className="mt-5 rounded-2xl bg-slate-950 p-5 text-white sm:p-7">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">{next ? 'Workspace setup' : 'Your workspace is ready'}</h2>
-        <button className="flex min-h-10 items-center gap-2 text-sm text-teal-200" onClick={refresh} disabled={loading}>
-          <Icon name="refresh" size={16}/>{loading ? 'Checking…' : 'Refresh'}
-        </button>
-      </div>
-      <div className="my-3 h-2 overflow-hidden rounded-full bg-slate-700" role="progressbar" aria-label="Workspace setup" aria-valuenow={percent}>
-        <div className="h-full rounded-full bg-teal-300 transition-all" style={{ width: percent + '%' }}/>
-      </div>
-      <p role="status" className="text-sm text-slate-200">{completed} of {steps.length} complete · {percent}%</p>
-      {next && <a className="mt-4 inline-flex items-center gap-2 font-medium text-teal-200" href={'#setup-' + next.id}>Next up · {next.title} <Icon name="arrow" size={16}/></a>}
-    </div>
     {warning}
-    <ol className="mt-5 space-y-3">
-      {steps.map((step, index) => (
-        <li key={step.id} id={'setup-' + step.id} className={'panel flex scroll-mt-6 gap-3 p-4 sm:gap-4 sm:p-5 ' + (step === next ? 'ring-2 ring-blue-500' : '')}>
-          <span aria-hidden="true" className={'grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ' +
-            (step.done ? 'bg-teal-100 text-teal-800' : 'bg-blue-50 text-blue-700')}>{step.done ? '✓' : index + 1}</span>
-          <div className="min-w-0 flex-1">
-            <h3 className="pt-1 font-semibold">{step.title}<span className="sr-only">{step.done ? ' complete' : ' pending'}</span></h3>
-            <div className="mt-1 text-sm leading-6 text-slate-600">{content[step.id]}</div>
+    <div className={s.layout}>
+      <section className={s.progress} aria-label="Setup progress">
+        <div className={s.heading}>
+          <h2>Setup progress</h2>
+          <button type="button" onClick={refresh} disabled={loading}>
+            <Icon name="refresh" size={15}/>{loading ? 'Checking…' : 'Refresh'}
+          </button>
+        </div>
+        <div className={s.summary}>
+          <div className={s.ring} role="progressbar" aria-label="Workspace setup" aria-valuenow={percent}>
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="53" stroke="#e9eef8"/>
+              <circle cx="60" cy="60" r="53" stroke={next ? '#2854e5' : '#0d947b'}
+                pathLength="100" strokeDasharray={percent + ' 100'} strokeLinecap="round"/>
+            </svg>
+            <b>{percent}%</b>
           </div>
-        </li>
-      ))}
-    </ol>
+          <div role="status">
+            <strong>{next ? completed + ' of ' + steps.length + ' steps complete' : 'Your workspace is ready'}</strong>
+            <p>{next ? 'Updates automatically as you work.' : 'All five setup steps are complete.'}</p>
+          </div>
+        </div>
+        {next ? <a className={s.next} href={'#setup-' + next.id} onClick={next.id === 'sync' ? showAndroid : undefined}>
+          <span><small>Next up</small>{next.title}</span><Icon name="arrow"/>
+        </a> : <Link className={s.next} href="/dashboard">Go to sales overview <Icon name="arrow"/></Link>}
+      </section>
+
+      <section className={s.checklist} aria-labelledby="checklist-title">
+        <h2 id="checklist-title">Setup checklist</h2>
+        <ol>
+          {steps.map(step => (
+            <li key={step.id} id={'setup-' + step.id} tabIndex={-1}
+              data-state={step.done ? 'complete' : step === next ? 'next' : 'pending'}>
+              <span className={s.symbol}><Icon name={icons[step.id]} size={21}/></span>
+              <div className="min-w-0">
+                <div className={s.row}>
+                  <h3>{step.title}</h3>
+                  <span className={s.badge}>{step.done ? '✓ Complete' : step === next ? 'Next up' : 'Pending'}</span>
+                </div>
+                <div className={s.content}>{content[step.id]}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <nav aria-label="Quick access" className={s.shortcuts}>
+        <h2>Quick access</h2>
+        <Link href="/dashboard/members"><Icon name="members"/>Members<Icon name="arrow" size={16}/></Link>
+        <Link href="/dashboard/leads"><Icon name="leads"/>Leads<Icon name="arrow" size={16}/></Link>
+        <a href="#setup-sync" onClick={showAndroid}><Icon name="phone"/>Android setup<Icon name="arrow" size={16}/></a>
+        <Link href="/dashboard/follow-ups"><Icon name="calendar"/>Follow-ups<Icon name="arrow" size={16}/></Link>
+      </nav>
+    </div>
   </>;
 }
