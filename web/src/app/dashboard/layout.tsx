@@ -15,6 +15,7 @@ const links = [
   ['/dashboard/leads', 'Leads', 'leads', 'Leads'],
   ['/dashboard/follow-ups', 'Follow-ups', 'calendar', 'Tasks'],
   ['/dashboard/team', 'Team activity', 'chart', 'Team'],
+  ['/dashboard/analytics', 'Sales analytics', 'chart', 'Analytics'],
   ['/dashboard/leads/import', 'Import CSV', 'import', 'Import'],
   ['/dashboard/members', 'Members', 'members', 'Users'],
   ['/dashboard/recruitment', 'Recruitment', 'members', 'Hiring'],
@@ -60,7 +61,7 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
           <button onClick={handleLogout} aria-label="Log out" className="p-2 text-slate-600 lg:hidden"><Icon name="logout" /></button>
         </div>
         <div className="hidden px-6 pt-5 pb-3 text-[11px] font-semibold tracking-widest text-slate-500 uppercase lg:block">Workspace</div>
-        <nav aria-label="Workspace" className="flex gap-1 overflow-x-auto px-2 pb-2 sm:px-3 sm:pb-3 lg:flex-col">
+        <nav aria-label="Workspace" className="flex gap-1 overflow-x-auto px-2 pb-2 sm:px-3 sm:pb-3 lg:flex-col lg:overflow-y-auto">
           {links.map(([href, title, icon, short]) => {
             if (icon === 'chart' && !canViewTeam(user.role)) return null;
             if (icon === 'members' && user.role !== 'admin') return null;

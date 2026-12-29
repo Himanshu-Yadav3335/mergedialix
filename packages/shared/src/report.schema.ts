@@ -13,6 +13,31 @@ export const reportExportSchema = z.strictObject(filters)
   .refine(q => q.from <= q.to, 'Start date must be on or before end date.');
 export type ReportFilters = z.infer<typeof reportExportSchema>;
 
+export const analyticsSchema = z.strictObject({
+  ...filters,
+  stageId: memberId.optional(),
+  interval: z.enum(['day', 'week', 'month']).default('day'),
+  format: z.enum(['json', 'csv']).default('json'),
+}).refine(q => q.from <= q.to && Date.parse(q.to) - Date.parse(q.from) < 366 * 86400000,
+  'Select an ordered date range of up to 366 days.');
+export type AnalyticsQuery = z.infer<typeof analyticsSchema>;
+export interface SalesMetrics {
+  leads: number;
+  converted: number;
+  outgoing: number;
+  connected: number;
+  missed: number;
+  talkSeconds: number;
+}
+export interface SalesAnalytics {
+  totals: SalesMetrics;
+  stageId: string | null;
+  stages: { id: string; name: string; count: number }[];
+  trend: (SalesMetrics & { date: string })[];
+  leaders: (SalesMetrics & { name: string; id: string })[];
+  repCount: number;
+}
+
 export const teamActivityQuerySchema = z.strictObject({
   ...filters,
   from: filters.from.optional(),

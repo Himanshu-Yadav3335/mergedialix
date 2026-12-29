@@ -56,6 +56,78 @@ describe('GET team activity', () => {
     admin = await makeUser(company, '+919800002704', 'admin');
   });
 
+  describe('sales analytics', () => {
+    const path = '/api/v1/reports/analytics';
+    const range = { from: date, to: '2026-12-03' };
+    const read = (user: TestUser) => request(app).get(path).set('Authorization', 'Bearer ' + tokenFor(user));
+
+    it('groups current lead stages and connected outgoing durations by IST day', async () => {
+      const start = Date.parse('2026-11-30T18:30Z');
+      const second = await makeUser(company, '+919800002712', 'rep');
+      await runWithTenant(company, async () => {
+        const won = await LeadStatusModel.create({ name: 'Won', position: 1 });
+        const fresh = await LeadStatusModel.create({ name: 'New', position: 0 });
+        for (const [i, status] of [won, fresh, won, won].entries()) {
+          await LeadModel.create({ ownerId: i === 2 ? second._id : rep._id, statusId: status._id,
+            name: 'Example', createdBy: admin._id, phone: '+91980000272' + i,
+            createdAt: new Date(start + (i === 3 ? -1 : i * 86400000)) });
+        }
+        for (const [i, direction] of (['outgoing', 'missed', 'outgoing', 'incoming', 'outgoing'] as const).entries()) {
+          await CallModel.create({ repId: rep._id, deviceCallId: String(i), phone: '+919876530102',
+            startedAt: new Date(start + (i === 4 ? 3 * 86400000 : i)), direction, durationSeconds: i === 2 ? 0 : 12 });
+        }
+      });
+      const { body } = await read(manager).query(range).expect(200);
+      expect(body.totals).toEqual({ leads: 2, converted: 1, outgoing: 2, connected: 1, talkSeconds: 12, missed: 1 });
+      expect(body.trend).toMatchObject([{ date, leads: 1, converted: 1 }, { leads: 1, converted: 0 }, { leads: 0 }]);
+      expect(body.stages).toMatchObject([{ name: 'New', count: 1 }, { name: 'Won', count: 1 }]);
+      expect(body.leaders).toHaveLength(1);
+      const all = await read(admin).query({ ...range, interval: 'month' }).expect(200);
+      expect(all.body.trend).toMatchObject([{ leads: 3, converted: 2 }]);
+      expect(all.body.leaders[0].id).toBe(String(rep._id));
+      const custom = await read(admin).query({ ...range, stageId: body.stages[0].id }).expect(200);
+      expect(custom.body.totals.converted).toBe(1);
+      await read(manager).query({ ...range, repId: second.id }).expect(404);
+    });
+
+    it('rejects cross-company filters and rep access for the chart and CSV', async () => {
+      const other = String(new mongoose.Types.ObjectId());
+      const outsider = await makeUser(other, '+919800002709', 'rep');
+      const foreign = await runWithTenant(other, () => LeadStatusModel.create({ name: 'Secret', position: 0 }));
+      for (const format of ['json', 'csv']) {
+        await read(rep).query({ ...range, format }).expect(403);
+        await read(admin).query({ ...range, format, repId: outsider.id }).expect(404);
+        await read(admin).query({ ...range, format, stageId: foreign.id }).expect(404);
+        const result = await read(admin).query({ ...range, format }).expect(200);
+        expect(result.text).not.toContain('Secret');
+      }
+    });
+
+    it('fills partial calendar weeks and marks conversion unavailable without a Won stage', async () => {
+      const result = await read(admin).query({ ...range, to: '2026-12-07', interval: 'week' }).expect(200);
+      expect(result.body.stageId).toBeNull();
+      expect(result.body.trend).toMatchObject([{ date, leads: 0 }, { date: '2026-12-07', leads: 0 }]);
+    });
+
+    it('bounds ranges and accepts only supported filters', async () => {
+      await read(admin).query({ ...range, to: '2028-01-01' }).expect(400);
+      await read(admin).query({ ...range, interval: 'year' }).expect(400);
+      await read(admin).query({ ...range, companyId: company }).expect(400);
+    });
+
+    it('exports all reps with spreadsheet-safe labels even beyond the top ten', async () => {
+      for (let i = 0; i < 10; i++) await makeUser(company, '+91980000273' + i, 'rep');
+      await runWithTenant(company, () => LeadStatusModel.create({ name: '=Example', position: 0 }));
+      const result = await read(admin).query(range).expect(200);
+      expect(result.body.leaders).toHaveLength(10);
+      expect(result.body.repCount).toBe(11);
+      const csv = await read(admin).query({ ...range, format: 'csv' }).expect(200);
+      expect(csv.headers['content-type']).toContain('text/csv');
+      expect(csv.text.match(/,Rep,/g)).toHaveLength(11);
+      expect(csv.text).toContain("'=Example");
+    });
+  });
+
   describe('GET dashboard', () => {
     const overview = '/api/v1/reports/dashboard';
     const read = (user: TestUser) => request(app).get(overview).set('Authorization', 'Bearer ' + tokenFor(user));

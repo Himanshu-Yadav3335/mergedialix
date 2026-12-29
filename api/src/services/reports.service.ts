@@ -40,7 +40,7 @@ export async function getTeamActivity(auth: ScopeAuth, query: TeamActivityQuery)
   return { date, to: filters.to, items, nextCursor, totals, repCount: rows.length };
 }
 
-async function activityRows(auth: ScopeAuth, filters: ReportFilters, page?: TeamActivityQuery) {
+export async function reportScope(auth: ScopeAuth, filters: ReportFilters, page?: TeamActivityQuery) {
   const { from, to, repId, managerId } = filters;
   if (auth.role !== 'admin' && (auth.role !== 'manager' || (managerId && managerId !== auth.userId))) {
     throw new ForbiddenError();
@@ -66,6 +66,12 @@ async function activityRows(auth: ScopeAuth, filters: ReportFilters, page?: Team
   }
   const reps = await roster.lean().exec();
   if (repId && !reps.length) throw new NotFoundError();
+  return { reps, period };
+}
+
+async function activityRows(auth: ScopeAuth, filters: ReportFilters, page?: TeamActivityQuery) {
+  const { repId } = filters;
+  const { reps, period } = await reportScope(auth, filters, page);
   if (repId && page?.cursor && repId.toLowerCase() <= page.cursor.toLowerCase()) return [];
   const ids = reps.map(rep => rep._id);
   const outgoing = { $eq: ['$direction', 'outgoing'] };
@@ -105,7 +111,7 @@ async function activityRows(auth: ScopeAuth, filters: ReportFilters, page?: Team
   });
 }
 
-function csvName(name: string) {
+export function csvName(name: string) {
   // Spreadsheet applications may evaluate formulas even inside quoted CSV cells.
   const safe = /^[\s\u0000-\u001f]*[=+@-]/u.test(name) ? "'" + name : name;
   return '"' + safe.replaceAll('"', '""') + '"';
