@@ -1,6 +1,9 @@
-# Handoff (27 December 2026)
+# Handoff (29 December 2026)
 
 ## State
+
+- Sales analytics in `5c59141` adds `/dashboard/analytics` for admins and managers. Conversion measures the share of leads created during the selected IST period currently in the chosen stage. The leaderboard shows ten reps and CSV includes all filtered reps.
+- All 324 API and 46 web tests passed, along with type checks, builds and API smoke. Local Chrome checks covered layouts and roles with simulated data. The local demo API returned four reps. Signed-in production verification remains pending.
 
 - Careers in `3b91765` adds `/careers` and `/dashboard/recruitment`. Only admins of the configured hiring company manage openings and applications. See `docs/CAREERS.md` for private bucket and Render setup. No openings are seeded.
 - All 319 API and 43 web tests passed with type checks, builds and API smoke. Local Chrome checks used simulated responses. Production résumé storage and application email delivery remain unverified.
