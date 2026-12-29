@@ -2,6 +2,9 @@
 
 ## State
 
+- Pricing in `5e6762d` adds `/pricing` and a shared footer across Home, Pricing, About, Careers and Contact. Starter and Growth estimates use INR 299 and 499 per user per month, with ten months charged annually. Enterprise is quoted individually. Requests use the existing Sales & demos contact flow. No payments or plan enforcement were added.
+- Web tests increased from 50 to 55 and all passed, along with type checking and the production build. Local Chrome checks covered the footer at 320–1440 px and quote requests with simulated delivery. Live email delivery for pricing enquiries remains unverified.
+
 - Attendance in `8227c15` adds `/dashboard/attendance` with one shift per IST day, breaks, monthly calendars, team reports and CSV exports. The weekday schedule is 9 am to 6 pm IST. Check-ins from 9:01 am count as late. Unclosed days are incomplete and excluded from worked hours.
 - All 330 API and 50 web tests passed, along with type checks, builds and API smoke. Local Chrome checks covered a complete shift, employee filtering and CSV download against a temporary database. Production verification remains pending.
 
