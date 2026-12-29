@@ -44,7 +44,6 @@
 .form input::file-selector-button { margin-right:9px; font-weight:600; color:#2044c6; cursor:pointer; }
 .form .check { display:flex; align-items:flex-start; gap:10px; font-weight:400; margin-bottom:10px; }
 .check input { margin-top:4px; }
-.page footer { border-top:1px solid #e4ebf6; flex-wrap:wrap; }
 @media(max-width:850px) {
   .hero,.details { grid-template-columns:minmax(0,1fr); gap:22px; }
   .art { display:none; }

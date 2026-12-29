@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PublicFooter } from '@/components/public-footer';
 import { Brand, Icon } from '@/components/workspace-icons';
 import s from './about.module.css';
 
@@ -64,7 +65,7 @@ export default function AboutPage() {
   return <div className={s.page}>
     <header className={s.bar}>
       <Link href="/"><Brand /></Link>
-      <nav aria-label="Main"><Link href="/">Home</Link><Link href="/about" aria-current="page">About us</Link><Link href="/contact">Contact us</Link></nav>
+      <nav aria-label="Main"><Link href="/pricing">Pricing</Link><Link href="/">Home</Link><Link href="/about" aria-current="page">About us</Link><Link href="/contact">Contact us</Link></nav>
       <Link href="/login" className={s.login}>Log in <Icon name="arrow" size={16} /></Link>
     </header>
     <main>
@@ -163,9 +164,6 @@ export default function AboutPage() {
           <Link className={s.secondary} href="/contact">Contact us</Link></div>
       </div>
     </main>
-    <footer className={s.bar}>
-      <Link href="/"><Brand /></Link>
-      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/careers">Careers</Link><Link href="/contact">Contact us</Link><Link href="/demo">Demo</Link><Link href="/login">Log in</Link></nav>
-    </footer>
+    <PublicFooter />
   </div>;
 }

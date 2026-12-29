@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PublicFooter } from '@/components/public-footer';
 import { Brand, Icon } from '@/components/workspace-icons';
 import { Openings } from './openings';
 import s from './careers.module.css';
@@ -12,7 +13,7 @@ export default function Careers() {
   return <div className={s.page}>
     <header className={s.bar}>
       <Link href="/"><Brand /></Link>
-      <nav aria-label="Main"><Link href="/about">About us</Link><Link aria-current="page" href="/careers">Careers</Link><Link href="/contact">Contact us</Link></nav>
+      <nav aria-label="Main"><Link href="/pricing">Pricing</Link><Link href="/about">About us</Link><Link aria-current="page" href="/careers">Careers</Link><Link href="/contact">Contact us</Link></nav>
       <Link className={s.link} href="/login">Log in <Icon name="arrow" size={16} /></Link>
     </header>
     <main>
@@ -46,6 +47,6 @@ export default function Careers() {
         <Openings />
       </section>
     </main>
-    <footer className={s.bar}><Link href="/"><Brand /></Link><Link className={s.link} href="/about">Meet Mergedialix <Icon name="arrow" size={16}/></Link></footer>
+    <PublicFooter />
   </div>;
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PublicFooter } from '@/components/public-footer';
 import { Brand, Icon } from '@/components/workspace-icons';
 import { ContactForm } from './contact-form';
 import s from './contact.module.css';
@@ -13,7 +14,7 @@ export default function ContactPage() {
   return <div className={s.page}>
     <header className={s.bar}>
       <Link href="/"><Brand /></Link>
-      <nav aria-label="Main"><Link href="/">Home</Link><Link href="/about">About us</Link>
+      <nav aria-label="Main"><Link href="/pricing">Pricing</Link><Link href="/">Home</Link><Link href="/about">About us</Link>
         <Link href="/contact" aria-current="page">Contact us</Link></nav>
       <Link href="/login" className={s.login}>Log in <Icon name="arrow" size={16} /></Link>
     </header>
@@ -43,9 +44,6 @@ export default function ContactPage() {
         </aside>
       </div>
     </main>
-    <footer className={s.bar}>
-      <Link href="/"><Brand /></Link>
-      <nav aria-label="Footer"><Link href="/">Home</Link><Link href="/about">About us</Link><Link href="/careers">Careers</Link><Link href="/onboarding">Get started</Link></nav>
-    </footer>
+    <PublicFooter />
   </div>;
 }

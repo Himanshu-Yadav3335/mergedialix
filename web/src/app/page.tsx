@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PublicFooter } from '@/components/public-footer';
 import { Brand, Icon } from '@/components/workspace-icons';
 import { ActivityPreview } from '@/components/activity-preview';
 import { SalesFlow } from '@/components/sales-flow';
@@ -58,12 +59,12 @@ export default function HomePage() {
     <div className={styles.site}>
       <header className={styles.wrap}>
         <Brand />
-        <nav className="hidden gap-7 text-sm font-medium text-slate-600 lg:flex">
+        <nav className="hidden gap-7 text-sm font-medium text-slate-600 xl:flex">
           <a href="#workflow">How it works</a><a href="#features">Features</a>
-          <Link href="/about">About us</Link><Link href="/careers">Careers</Link><a href="#faq">FAQs</a><Link href="/contact">Contact us</Link>
+          <Link href="/pricing">Pricing</Link><Link href="/about">About us</Link><Link href="/careers">Careers</Link><a href="#faq">FAQs</a><Link href="/contact">Contact us</Link>
         </nav>
-        <nav aria-label="Quick links" className="ml-auto flex gap-4 text-sm font-medium whitespace-nowrap lg:hidden">
-          <Link href="/about">About us</Link><Link href="/careers">Careers</Link><Link href="/contact">Contact</Link>
+        <nav aria-label="Quick links" className="ml-auto flex flex-wrap gap-3 text-[13px] sm:text-sm font-medium whitespace-nowrap xl:hidden">
+          <Link href="/pricing">Pricing</Link><Link href="/about">About us</Link><Link href="/careers">Careers</Link><Link href="/contact">Contact</Link>
         </nav>
         <Actions />
       </header>
@@ -118,13 +119,7 @@ export default function HomePage() {
           </div>
         </div>
       </main>
-      <footer className={styles.wrap}>
-        <Brand />
-        <nav className="flex flex-wrap gap-5 text-sm font-medium">
-          <Link href="/about">About us</Link><Link href="/careers">Careers</Link><Link href="/contact">Contact us</Link><Link href="/demo">Try for free</Link><Link href="/login">Log in</Link>
-          <Link href="/onboarding">Company setup</Link><a href="#faq">FAQs</a>
-        </nav>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

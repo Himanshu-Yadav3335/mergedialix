@@ -137,7 +137,6 @@
 .cta > div { justify-content: center; gap: 20px; flex-wrap: wrap; }
 .secondary { color: #153bbd; font-weight: 650; }
 .secondary:hover { text-decoration: underline; }
-footer.bar { flex-wrap: wrap; padding-block: 40px; }
 @media (max-width: 900px) {
   .heroInner, .body { grid-template-columns: 1fr; gap: 36px; max-width: 690px; }
   .heroInner { gap: 10px; padding-bottom: 28px; }
