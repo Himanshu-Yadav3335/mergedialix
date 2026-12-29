@@ -2,6 +2,9 @@
 
 ## State
 
+- Guided onboarding in `8485263` adds an admin checklist at `/dashboard/welcome` and authenticated GET and PATCH handlers at `/api/v1/workspace-setup`. Admins can rename their company. Progress reflects the current company name, a teammate with credentials or a valid invitation, a lead, a linked call and a pending or completed task. Android installation remains pilot-based.
+- API tests increased from 330 to 333 and web tests from 55 to 58. All passed along with type checks, both builds and API smoke. The API suite used cached MongoDB 8.3.16. Local Chrome checks used simulated data at 320–1440 px. Signed-in production verification remains pending.
+
 - Pricing in `5e6762d` adds `/pricing` and a shared footer across Home, Pricing, About, Careers and Contact. Starter and Growth estimates use INR 299 and 499 per user per month, with ten months charged annually. Enterprise is quoted individually. Requests use the existing Sales & demos contact flow. No payments or plan enforcement were added.
 - Web tests increased from 50 to 55 and all passed, along with type checking and the production build. Local Chrome checks covered the footer at 320–1440 px and quote requests with simulated delivery. Live email delivery for pricing enquiries remains unverified.
 
