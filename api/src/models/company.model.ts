@@ -1,3 +1,4 @@
+import type { Subscription } from '@mergedialix/shared';
 import { Schema, model, type Document, type Types } from 'mongoose';
 
 export interface CompanySettings {
@@ -10,6 +11,8 @@ export interface CompanyDocument extends Document {
   name: string;
   plan: 'free' | 'starter' | 'growth' | 'enterprise';
   settings: CompanySettings;
+  testSubscription?: Subscription;
+  billingLock?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,6 +30,11 @@ const companySchema = new Schema<CompanyDocument>(
       enum: ['free', 'starter', 'growth', 'enterprise'],
       default: 'free',
     },
+    testSubscription: { type: new Schema({
+      id: String, plan: String, cycle: String, seats: Number, status: String, paid: Boolean,
+      end: Number, checkout: String, scheduled: Boolean, stopping: Boolean,
+    }, { _id: false }), select: false },
+    billingLock: { type: String, select: false },
     settings: {
       recordingEnabled: {
         type: Boolean,

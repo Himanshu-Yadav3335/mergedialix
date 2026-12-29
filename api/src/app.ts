@@ -18,6 +18,7 @@ import { createLeadNotesRouter } from './routes/lead-notes.routes';
 import { createTasksRouter } from './routes/tasks.routes';
 import { createReportsRouter } from './routes/reports.routes';
 import { createAttendanceRouter } from './routes/attendance.routes';
+import { billingWebhook, createBillingRouter, requireGrowth } from './routes/billing.routes';
 import { createWorkspaceSetupRouter } from './routes/workspace-setup.routes';
 import { createLeadStatusesRouter } from './routes/lead-statuses.routes';
 import { createCallsRouter, createExcludedNumbersRouter } from './routes/calls.routes';
@@ -60,6 +61,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   // Only the application endpoint accepts a larger JSON body for its PDF.
   app.use('/api/v1/careers', publicCareers());
+  app.post('/api/v1/billing/webhook', express.raw({ type: 'application/json', limit: '100kb' }), billingWebhook);
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', (_req, res) => {
@@ -79,6 +81,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Secure by default: everything mounted below this line requires a valid JWT
   // and runs inside the tenant context taken from that JWT.
   apiV1.use(authenticate, tenantMiddleware);
+  apiV1.use('/billing', createBillingRouter());
+  apiV1.use(['/attendance', '/reports/analytics', '/reports/team-activity', '/reports/export', '/reports/alerts'], requireGrowth);
   apiV1.use('/recruitment', recruitment());
 
   apiV1.use('/users/me/excluded-numbers', createExcludedNumbersRouter());

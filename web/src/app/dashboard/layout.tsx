@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import type { AuthUserSummary } from '@mergedialix/shared';
+import type { AuthUserSummary, BillingAccess } from '@mergedialix/shared';
 import { AlertBell } from '@/components/alert-bell';
 import { Brand, Icon } from '@/components/workspace-icons';
 import { apiFetch, logout, refreshSession } from '@/lib/api';
@@ -21,6 +21,7 @@ const links = [
   ['/dashboard/leads/import', 'Import CSV', 'import', 'Import'],
   ['/dashboard/members', 'Members', 'members', 'Users'],
   ['/dashboard/recruitment', 'Recruitment', 'members', 'Hiring'],
+  ['/dashboard/billing', 'Billing', 'billing', 'Billing'],
 ] as const;
 
 export default function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -29,6 +30,19 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [error, setError] = useState('');
   const [hiring, setHiring] = useState(false);
+  const [access, setAccess] = useState<BillingAccess>();
+
+  useEffect(() => {
+    if (!user) return;
+    let current = true;
+    const update = () => {
+      apiFetch<BillingAccess>('/billing/access')
+        .then(result => { if (current) setAccess(result); }).catch(() => undefined);
+    };
+    update();
+    window.addEventListener('billing-updated', update);
+    return () => { current = false; window.removeEventListener('billing-updated', update); };
+  }, [user, pathname]);
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
@@ -59,13 +73,14 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
       <aside className="border-b border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-60 lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between px-5 py-4 lg:py-7">
           <Link href="/dashboard" className="mr-auto"><Brand /></Link>
-          <AlertBell />
+          {access?.growth !== false && <AlertBell />}
           <button onClick={handleLogout} aria-label="Log out" className="p-2 text-slate-600 lg:hidden"><Icon name="logout" /></button>
         </div>
         <div className="hidden px-6 pt-5 pb-3 text-[11px] font-semibold tracking-widest text-slate-500 uppercase lg:block">Workspace</div>
         <nav aria-label="Workspace" className="flex gap-1 overflow-x-auto px-2 pb-2 sm:px-3 sm:pb-3 lg:flex-col lg:overflow-y-auto">
           {links.map(([href, title, icon, short]) => {
-            if (href === '/dashboard/welcome' && user.role !== 'admin') return null;
+            if ((href === '/dashboard/welcome' || icon === 'billing') && user.role !== 'admin') return null;
+            if (access?.growth === false && (icon === 'chart' || icon === 'clock')) return null;
             if (icon === 'chart' && !canViewTeam(user.role)) return null;
             if (icon === 'members' && user.role !== 'admin') return null;
             if (href === '/dashboard/recruitment' && !hiring) return null;
@@ -91,7 +106,13 @@ export default function DashboardLayout({ children }: Readonly<{ children: React
         </div>
       </aside>
       <div className="lg:ml-60">
-        <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-7 lg:py-9 xl:px-10">{children}</main>
+        <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-7 lg:py-9 xl:px-10">
+          {user.role === 'admin' && access?.reminder && pathname !== '/dashboard/billing' &&
+            <Link className="mb-5 block rounded-xl bg-amber-50 p-4 text-sm text-amber-900" href="/dashboard/billing">
+              Test billing · {access.reminder} <strong>Review billing →</strong>
+            </Link>}
+          {children}
+        </main>
       </div>
     </UserContext.Provider>
   );

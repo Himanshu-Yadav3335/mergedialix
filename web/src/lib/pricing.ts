@@ -1,8 +1,9 @@
+import { seatPrice } from '@mergedialix/shared';
+
 export const plans = ['Starter', 'Growth', 'Enterprise'] as const;
 export type Plan = typeof plans[number];
 export type Billing = 'monthly' | 'annual';
 
-const rates = { Starter: 299, Growth: 499 };
 export const maxUsers = 9999;
 export const inr = (amount: number) => '₹' + amount.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -14,8 +15,8 @@ export function teamSize(value: string) {
 export function estimate(plan: Plan, users: number, billing: Billing) {
   if (!Number.isInteger(users) || users < 1 || users > maxUsers) throw new RangeError('Invalid team size');
   if (plan === 'Enterprise') return null;
-  const monthly = rates[plan];
-  const perUser = billing === 'annual' ? monthly * 10 : monthly;
+  const monthly = seatPrice(plan, 'monthly');
+  const perUser = seatPrice(plan, billing);
   return { perUser, total: perUser * users, annualSavings: monthly * users * 2 };
 }
 

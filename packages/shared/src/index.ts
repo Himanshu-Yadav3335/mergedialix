@@ -11,3 +11,4 @@ export * from './call.schema';
 export * from './report.schema';
 export * from './careers.schema';
 export * from './attendance.schema';
+export * from './billing.schema';
