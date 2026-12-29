@@ -14,6 +14,7 @@ const links = [
   ['/dashboard', 'Overview', 'overview', 'Home'],
   ['/dashboard/leads', 'Leads', 'leads', 'Leads'],
   ['/dashboard/follow-ups', 'Follow-ups', 'calendar', 'Tasks'],
+  ['/dashboard/attendance', 'Attendance', 'clock', 'Time'],
   ['/dashboard/team', 'Team activity', 'chart', 'Team'],
   ['/dashboard/analytics', 'Sales analytics', 'chart', 'Analytics'],
   ['/dashboard/leads/import', 'Import CSV', 'import', 'Import'],
