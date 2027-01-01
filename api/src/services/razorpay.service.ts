@@ -1,21 +1,45 @@
 import { z } from 'zod';
-import { seatPrice, type Subscription } from '@mergedialix/shared';
+import { seatPrice, type BillingSetup, type Subscription } from '@mergedialix/shared';
 import { AppError } from '../errors/app-error';
 
-export function testConfig(companyId: string) {
+export function inspectBilling(companyId: string) {
   const e = process.env;
-  if (!companyId || companyId !== e.BILLING_TEST_COMPANY_ID) return null;
+  const target = e.BILLING_TEST_COMPANY_ID;
+  const setup: BillingSetup = {
+    workspace: !target?.trim() ? 'unconfigured' : !/^[a-f0-9]{24}$/.test(target) ? 'invalid'
+      : target === companyId ? 'matched' : 'different',
+    issues: [],
+  };
+  // Only the selected workspace can inspect the provider settings.
+  if (setup.workspace !== 'matched') return { setup, config: null };
   const plans = (['Starter', 'Growth'] as const).flatMap(plan =>
-    (['monthly', 'annual'] as const).map(cycle => ({
-      plan, cycle, id: e['RAZORPAY_' + plan.toUpperCase() + '_' + cycle.toUpperCase()],
-    })));
+    (['monthly', 'annual'] as const).map(cycle => {
+      const field = 'RAZORPAY_' + plan.toUpperCase() + '_' + cycle.toUpperCase();
+      return { plan, cycle, field, id: e[field] };
+    }));
   const key = e.RAZORPAY_KEY_ID;
   const secret = e.RAZORPAY_KEY_SECRET;
   const webhook = e.RAZORPAY_WEBHOOK_SECRET;
-  if (!key?.startsWith('rzp_test_') || !secret || !webhook || secret === webhook ||
-      plans.some(p => !/^plan_[a-zA-Z0-9]+$/.test(p.id ?? '')) ||
-      new Set(plans.map(p => p.id)).size !== plans.length) return null;
-  return { plans, webhook, authorization: 'Basic ' + Buffer.from(key + ':' + secret).toString('base64') };
+  const { issues } = setup;
+  if (!key?.trim()) issues.push({ field: 'RAZORPAY_KEY_ID', reason: 'missing' });
+  else if (!/^rzp_test_[a-zA-Z0-9]+$/.test(key)) issues.push({ field: 'RAZORPAY_KEY_ID', reason: 'key' });
+  for (const field of ['RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']) {
+    const value = e[field];
+    if (!value?.trim()) issues.push({ field, reason: 'missing' });
+    else if (value !== value.trim() || /^['"]|['"]$/.test(value)) issues.push({ field, reason: 'secret' });
+  }
+  if (secret?.trim() && secret === webhook) issues.push({ field: 'RAZORPAY_WEBHOOK_SECRET', reason: 'reused' });
+  for (const { field, id } of plans) {
+    if (!id?.trim()) issues.push({ field, reason: 'missing' });
+    else if (!/^plan_[a-zA-Z0-9]+$/.test(id)) issues.push({ field, reason: 'plan' });
+    else if (plans.some(p => p.field !== field && p.id === id)) issues.push({ field, reason: 'duplicate' });
+  }
+  if (issues.length || !key || !secret || !webhook) return { setup, config: null };
+  return { setup, config: { plans, webhook, authorization: 'Basic ' + Buffer.from(key + ':' + secret).toString('base64') } };
+}
+
+export function testConfig(companyId: string) {
+  return inspectBilling(companyId).config;
 }
 export type Config = NonNullable<ReturnType<typeof testConfig>>;
 

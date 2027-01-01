@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { terminalStatuses, type BillingAccess, type BillingAction, type BillingSummary, type Subscription } from '@mergedialix/shared';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../errors/app-error';
 import { CompanyModel, UserModel } from '../models';
-import { testConfig, checkPrice, subscription, invoices } from './razorpay.service';
+import { testConfig, inspectBilling, checkPrice, subscription, invoices } from './razorpay.service';
 
 async function company(id: string) {
   const doc = await CompanyModel.findById(id).select('plan +testSubscription').lean();
@@ -30,11 +30,11 @@ export async function workspaceAccess(id: string): Promise<BillingAccess> {
 }
 
 export async function summary(id: string): Promise<BillingSummary> {
-  const config = testConfig(id);
+  const { setup, config } = inspectBilling(id);
   const doc = await company(id);
   const sub = id === process.env.BILLING_TEST_COMPANY_ID ? doc.testSubscription : undefined;
   return {
-    plan: doc.plan, enabled: !!config, members: await UserModel.countDocuments({ isActive: true }),
+    plan: doc.plan, enabled: !!config, setup, members: await UserModel.countDocuments({ isActive: true }),
     subscription: sub ?? null, ...await workspaceAccess(id),
     invoices: config && sub ? await invoices(config, sub.id).catch(() => null) : [],
   };

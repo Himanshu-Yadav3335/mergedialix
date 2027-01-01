@@ -7,13 +7,15 @@ import { apiFetch } from '@/lib/api';
 import { estimate, inr, teamSize, type Billing } from '@/lib/pricing';
 import { useUser } from '@/lib/user-context';
 import { Icon } from '@/components/workspace-icons';
+import { fix, seatLabel, workspaceMessage } from '@/lib/billing';
 
 const panel = 'rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm';
 const primary = 'block rounded-xl bg-blue-700 px-5 py-3 text-center font-semibold text-white hover:bg-blue-800 disabled:opacity-50';
 const read = () => apiFetch<BillingSummary>('/billing');
 
 export default function BillingPage() {
-  const admin = useUser().role === 'admin';
+  const user = useUser();
+  const admin = user.role === 'admin';
   const [data, setData] = useState<BillingSummary>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,14 +37,19 @@ export default function BillingPage() {
     return () => { current = false; };
   }, [admin]);
 
-  async function run(input: BillingAction) {
+  async function run(input?: BillingAction) {
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await apiFetch('/billing', { method: 'POST', body: JSON.stringify(input) });
+      if (input) await apiFetch('/billing', { method: 'POST', body: JSON.stringify(input) });
+      const latest = await read();
+      setData(latest);
       window.dispatchEvent(new Event('billing-updated'));
-      setData(await read());
+      if (!input) {
+        setNotice(latest.enabled ? 'Configuration checks passed. Test checkout is enabled.' : 'Checked again. Test checkout is still unavailable.');
+        return;
+      }
       setNotice(input.action === 'refresh' ? 'Status refreshed.' : 'Request received. Check your subscription status below.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update billing.');
@@ -54,6 +61,8 @@ export default function BillingPage() {
     : <p role="status">Loading billing…</p>;
 
   const sub = data.subscription;
+  const setup = data.setup;
+  const blocked = !data.enabled && setup?.workspace === 'matched';
   const seats = teamSize(count);
   const valid = seats && seats >= data.members;
   const quote = valid ? estimate(plan, seats, cycle) : null;
@@ -76,11 +85,30 @@ export default function BillingPage() {
         <h2 className="text-3xl font-bold capitalize">{change ? sub.plan : data.plan}</h2></div>
       <div className="sm:border-l sm:border-slate-700 sm:pl-6">
         <p className="mb-1 text-slate-300">Active members</p>
-        <strong className="text-xl">{data.members}</strong>{change && ' / ' + sub.seats + ' seats'}</div>
+        <strong className="text-xl">{data.members}</strong>{change && ' / ' + seatLabel(sub.seats)}</div>
       <div><p className="mb-1 text-slate-300">Subscription</p>
-        <strong className="capitalize">{sub ? sub.status + ' · ' + sub.cycle : data.enabled ? 'No test subscription' : 'Managed by request'}</strong>
+        <strong className="capitalize">{sub ? sub.status + ' · ' + sub.cycle : data.enabled ? 'No test subscription' : blocked ? 'Setup incomplete' : 'Managed by request'}</strong>
         {sub?.end && <p className="mt-1 text-slate-300">Cycle ends {new Date(sub.end).toLocaleDateString('en-IN')}</p>}</div>
     </section>
+    {!data.enabled && setup && <details key={setup.workspace} open={blocked}
+      className={blocked ? 'rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950' : panel}>
+      <summary className="cursor-pointer font-semibold">{blocked ? 'Test checkout needs attention' : 'Test workspace settings'}</summary>
+      <p className="mt-3 break-words">{workspaceMessage[setup.workspace]}</p>
+      {blocked ? <ul className="mt-3 divide-y divide-amber-200">
+        {setup.issues.map(({ field, reason }) => <li key={field} className="grid gap-1 py-2 xl:grid-cols-[17rem_1fr]">
+          <code className="break-all text-xs font-semibold">{field}</code>
+          <span>{fix[reason]}</span>
+        </li>)}
+      </ul> : <p className="mt-2">Current workspace ID <code className="select-all break-all">{user.companyId}</code>.
+        Only enable billing tests in a dedicated workspace. Growth features will be restricted immediately.</p>}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p>After updating the API environment in Render, wait for deployment to finish.</p>
+        <button type="button" disabled={busy} onClick={() => run()}
+          className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-blue-700">
+          <Icon name="refresh" size={16} />{busy ? 'Checking…' : 'Recheck settings'}
+        </button>
+      </div>
+    </details>}
     {data.reminder && <p className="rounded-xl bg-amber-50 p-4 text-amber-900">{data.reminder}</p>}
     <div className="grid gap-5 xl:grid-cols-[1.65fr_1fr]">
       <section className={panel}>
@@ -108,14 +136,15 @@ export default function BillingPage() {
       </section>
       <section className={panel + ' flex flex-col gap-4'}>
         <h2 className="text-lg font-semibold">Your estimate</h2>
-        <p>{plan} · {cycle} · {valid ? count : '—'} seats</p>
+        <p>{plan} · {cycle} · {valid ? seatLabel(seats) : '— seats'}</p>
         <p className="border-t border-slate-200 pt-4 text-3xl font-bold">{quote ? inr(quote.total) : '—'}
           <span className="text-sm font-normal text-slate-600"> / {period} before tax</span></p>
         {quote && cycle === 'annual' && <p className="font-medium text-teal-700">Save {inr(quote.annualSavings)} a year</p>}
         <div className="mt-auto space-y-3">
-          {!data.enabled ? <Link className={primary} href="/pricing">Request a quote</Link> :
+          {blocked ? <p className="rounded-lg bg-amber-50 p-3 text-amber-950">Resolve the settings above to enable test checkout.</p> :
+            !data.enabled ? <Link className={primary} href="/pricing">Request a quote</Link> :
             editable ? <button className={primary + ' w-full'} disabled={busy || !quote || !!unchanged} onClick={() => {
-              if (quote && seats && window.confirm('Test ' + plan + ' for ' + seats + ' seats at ' + inr(quote.total) +
+              if (quote && seats && window.confirm('Test ' + plan + ' for ' + seatLabel(seats) + ' at ' + inr(quote.total) +
                 ' per ' + period + (change ? ' starting next cycle?' : ' for up to five years?'))) {
                 void run({ action: change ? 'change' : 'start', plan, seats, cycle });
               }

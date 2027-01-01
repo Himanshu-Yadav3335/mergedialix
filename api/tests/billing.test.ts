@@ -41,6 +41,60 @@ function notify(id: string, secret = 'hook') {
     .set('X-Razorpay-Signature', createHmac('sha256', secret).update(raw).digest('hex')).send(raw);
 }
 
+it('reports all bad fields without exposing credentials or making a provider request', async () => {
+  const { a, provider } = await setup();
+  delete process.env.RAZORPAY_STARTER_MONTHLY;
+  Object.assign(process.env, { RAZORPAY_GROWTH_ANNUAL: 'plan_SA', RAZORPAY_GROWTH_MONTHLY: 'https://rzp.io/private',
+    RAZORPAY_KEY_ID: 'rzp_live_private', RAZORPAY_KEY_SECRET: 'private-secret', RAZORPAY_WEBHOOK_SECRET: 'private-secret' });
+  const result = await a.get().expect(200);
+  expect(result.body.enabled).toBe(false);
+  expect(result.body.setup).toEqual({ workspace: 'matched', issues: expect.arrayContaining([
+    { field: 'RAZORPAY_STARTER_MONTHLY', reason: 'missing' },
+    { field: 'RAZORPAY_STARTER_ANNUAL', reason: 'duplicate' },
+    { field: 'RAZORPAY_GROWTH_ANNUAL', reason: 'duplicate' },
+    { field: 'RAZORPAY_GROWTH_MONTHLY', reason: 'plan' },
+    { field: 'RAZORPAY_KEY_ID', reason: 'key' },
+    { field: 'RAZORPAY_WEBHOOK_SECRET', reason: 'reused' },
+  ]) });
+  expect(result.text).not.toMatch(/private|plan_SA|authorization/i);
+  await a.post(start).expect(403);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it('keeps diagnostics scoped to the selected admin and rechecks corrections', async () => {
+  const { a, provider } = await setup();
+  const b = await workspace('Beta');
+  delete process.env.RAZORPAY_WEBHOOK_SECRET;
+  const other = await b.get().expect(200);
+  expect(other.body.setup).toEqual({ workspace: 'different', issues: [] });
+  expect(other.text).not.toContain(a.companyId);
+  expect((await a.get(path + '/access')).body).not.toHaveProperty('setup');
+  expect((await a.get()).body.setup.issues).toEqual([{ field: 'RAZORPAY_WEBHOOK_SECRET', reason: 'missing' }]);
+  process.env.RAZORPAY_WEBHOOK_SECRET = 'unique-hook';
+  const ready = await a.get().expect(200);
+  expect(ready.body).toMatchObject({ enabled: true, setup: { workspace: 'matched', issues: [] } });
+  expect(ready.text).not.toMatch(/unique-hook|rzp_test_|plan_G|Basic /);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it('distinguishes a missing workspace from malformed configuration and blocks blank keys', async () => {
+  const { a } = await setup();
+  delete process.env.BILLING_TEST_COMPANY_ID;
+  expect((await a.get()).body.setup.workspace).toBe('unconfigured');
+  process.env.BILLING_TEST_COMPANY_ID = 'ObjectId(' + a.companyId + ')';
+  expect((await a.get()).body.setup.workspace).toBe('invalid');
+  process.env.BILLING_TEST_COMPANY_ID = a.companyId;
+  process.env.RAZORPAY_KEY_ID = 'rzp_test_';
+  process.env.RAZORPAY_KEY_SECRET = '  ';
+  process.env.RAZORPAY_WEBHOOK_SECRET = ' hook ';
+  expect((await a.get()).body.setup.issues).toEqual([
+    { field: 'RAZORPAY_KEY_ID', reason: 'key' },
+    { field: 'RAZORPAY_KEY_SECRET', reason: 'missing' },
+    { field: 'RAZORPAY_WEBHOOK_SECRET', reason: 'secret' },
+  ]);
+  await a.post(start).expect(403);
+});
+
 it('isolates access, billing and actions by tenant and role', async () => {
   const { a, provider } = await setup();
   const b = await workspace('Beta');

@@ -24,7 +24,12 @@ export type Subscription = {
 };
 export const terminalStatuses = ['cancelled', 'completed', 'expired'];
 export type BillingAccess = { growth: boolean; reminder: string | null };
+export type BillingSetup = {
+  workspace: 'unconfigured' | 'invalid' | 'different' | 'matched';
+  issues: { field: string; reason: 'missing' | 'key' | 'secret' | 'reused' | 'plan' | 'duplicate' }[];
+};
 export type BillingSummary = BillingAccess & {
+  setup: BillingSetup;
   plan: string; enabled: boolean; members: number; subscription: Subscription | null;
   invoices: { id: string; amount: number; status: string; url: string | null }[] | null;
 };
