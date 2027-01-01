@@ -1,6 +1,9 @@
-# Handoff (30 December 2026)
+# Handoff (1 January 2027)
 
 ## State
+
+- Billing diagnostics in `64de936` show the current workspace's test status at `/dashboard/billing`. Only admins of the selected workspace see Razorpay configuration issues. Recheck settings reads the API configuration after a Render deployment. It does not validate credentials with Razorpay or initiate checkout.
+- API tests increased from 338 to 341 and web tests from 60 to 62. All passed along with type checks, both builds and API smoke. Local Chrome checks with simulated accounts covered 320–1440 px, read-only rechecks, workspace isolation and rep access. The deployed configuration and end-to-end Razorpay checkout remain unverified.
 
 - Billing pilot in `119a4c1` adds `/dashboard/billing` for admins and `/api/v1/billing`. See `docs/BILLING.md` for setup and recovery. Only select a dedicated test workspace. Setting BILLING_TEST_COMPANY_ID restricts Growth features immediately, even without working credentials. Live payments are disabled.
 - API tests increased from 333 to 338 and web tests from 58 to 60. All passed with type checks, both builds and API smoke. Chrome checks with simulated data covered 320–1440 px, annual pricing, checkout creation and rep restrictions. Razorpay sandbox payments, webhook delivery, provider invoices and production deployment remain unverified.
